@@ -1,0 +1,22 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "GAZE Deployment Check",
+      "description": "After an agent finishes a coding task, verifies the pnpm workspace is valid and type-checks each application to catch deployment-breaking issues before they are pushed.",
+      "trigger": "AgentStop",
+      "action": {
+        "type": "command",
+        "command": "echo '--- GAZE Deployment Check ---' && pnpm --filter @gaze/core typecheck 2>&1 && echo '[OK] @gaze/core typecheck' && pnpm --filter @gaze/core build 2>&1 && echo '[OK] @gaze/core build' && pnpm --filter @gaze/flight typecheck 2>&1 && echo '[OK] @gaze/flight typecheck' && pnpm --filter @gaze/find typecheck 2>&1 && echo '[OK] @gaze/find typecheck' && pnpm --filter @gaze/judge typecheck 2>&1 && echo '[OK] @gaze/judge typecheck' && echo '--- All checks passed ---'"
+      },
+      "timeout": 300,
+      "confirm": {
+        "question": "Run deployment checks (typecheck + core build) for all GAZE packages?",
+        "options": [
+          { "id": "run", "label": "Yes, check now", "run": true },
+          { "id": "skip", "label": "Skip this time", "run": false }
+        ]
+      }
+    }
+  ]
+}

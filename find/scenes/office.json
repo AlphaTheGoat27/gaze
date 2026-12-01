@@ -1,0 +1,10 @@
+﻿{
+  "id": "office",
+  "name": "The Office",
+  "description": "A cluttered open-plan office. Spot the items hidden among the everyday chaos.",
+  "timeLimit": 100,
+  "difficulty": "medium",
+  "backgroundImage": "/scenes/office.png",
+  "backgroundSize": { "width": 1536, "height": 1024 },
+  "objects": []
+}

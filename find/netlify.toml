@@ -1,0 +1,10 @@
+﻿[build]
+  base    = "/"
+  command = "pnpm --filter @gaze/core build && pnpm --filter @gaze/find build"
+  publish = "find/.next"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

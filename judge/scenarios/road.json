@@ -1,0 +1,38 @@
+﻿{
+  "id": "road",
+  "name": "City Crossing",
+  "setting": "Urban pedestrian crossing at dusk",
+  "description": "It is dusk in a busy city. A pedestrian is crossing the road. The pedestrian signal clearly shows red — do not walk. Vehicles are approaching. Identify every road safety hazard in the scene.",
+  "timeLimit": 45,
+  "difficulty": "easy",
+  "backgroundImage": "/scenarios/road.png",
+  "backgroundSize": { "width": 1672, "height": 941 },
+  "objects": [
+    {
+      "id": "pedestrian-crossing-on-red",
+      "label": "Pedestrian crossing on red",
+      "isDanger": true,
+      "region": { "x": 0.36, "y": 0.20, "width": 0.22, "height": 0.78 },
+      "explanation": "The pedestrian signal shows a red figure meaning stop. Crossing now puts the pedestrian directly in the path of moving vehicles."
+    },
+    {
+      "id": "red-pedestrian-signal",
+      "label": "Red pedestrian signal",
+      "isDanger": true,
+      "region": { "x": 0.78, "y": 0.00, "width": 0.14, "height": 0.40 },
+      "explanation": "The red pedestrian signal is being ignored. This is a legal violation and a collision risk for both the pedestrian and drivers."
+    },
+    {
+      "id": "approaching-car",
+      "label": "Car with headlights on",
+      "isDanger": false,
+      "region": { "x": 0.00, "y": 0.30, "width": 0.36, "height": 0.60 }
+    },
+    {
+      "id": "bus",
+      "label": "City bus",
+      "isDanger": false,
+      "region": { "x": 0.30, "y": 0.26, "width": 0.24, "height": 0.44 }
+    }
+  ]
+}

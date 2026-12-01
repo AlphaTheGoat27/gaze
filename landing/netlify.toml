@@ -1,0 +1,10 @@
+﻿[build]
+  base    = "/"
+  command = "pnpm --filter @gaze/landing build"
+  publish = "landing/.next"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

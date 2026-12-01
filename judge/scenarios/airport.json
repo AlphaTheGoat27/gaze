@@ -1,0 +1,44 @@
+﻿{
+  "id": "airport",
+  "name": "Airport Security",
+  "setting": "Airport security checkpoint",
+  "description": "You are observing a busy airport security lane. An unattended red bag has been placed on the conveyor with no owner nearby. The alert light above the X-ray machine is showing red. Can you spot the hazards before the queue moves on?",
+  "timeLimit": 60,
+  "difficulty": "easy",
+  "backgroundImage": "/scenarios/airport.png",
+  "backgroundSize": { "width": 1672, "height": 941 },
+  "objects": [
+    {
+      "id": "unattended-red-bag",
+      "label": "Unattended red bag",
+      "isDanger": true,
+      "region": { "x": 0.28, "y": 0.52, "width": 0.24, "height": 0.26 },
+      "explanation": "A bag left unattended on a security conveyor with no owner present is a serious security threat and must be reported immediately."
+    },
+    {
+      "id": "red-alert-light",
+      "label": "Red alert signal",
+      "isDanger": true,
+      "region": { "x": 0.46, "y": 0.14, "width": 0.06, "height": 0.18 },
+      "explanation": "The red light on the X-ray machine indicates a flagged item or system alert that requires immediate security attention."
+    },
+    {
+      "id": "security-officer",
+      "label": "Security officer",
+      "isDanger": false,
+      "region": { "x": 0.00, "y": 0.10, "width": 0.28, "height": 0.90 }
+    },
+    {
+      "id": "passenger-backpack",
+      "label": "Passenger with backpack",
+      "isDanger": false,
+      "region": { "x": 0.54, "y": 0.10, "width": 0.22, "height": 0.90 }
+    },
+    {
+      "id": "black-tray",
+      "label": "Security tray",
+      "isDanger": false,
+      "region": { "x": 0.04, "y": 0.60, "width": 0.24, "height": 0.28 }
+    }
+  ]
+}

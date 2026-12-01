@@ -1,0 +1,82 @@
+﻿{
+  "id": "room",
+  "name": "The Bedroom",
+  "description": "A busy student bedroom full of clutter. Track down every item on your list.",
+  "timeLimit": 120,
+  "difficulty": "medium",
+  "backgroundImage": "/scenes/room.png",
+  "backgroundSize": { "width": 1672, "height": 941 },
+  "objects": [
+    {
+      "id": "globe",
+      "label": "Globe",
+      "isTarget": true,
+      "region": { "x": 0.07, "y": 0.20, "width": 0.09, "height": 0.18 },
+      "hint": "On the desk by the window"
+    },
+    {
+      "id": "chess-set",
+      "label": "Chess set",
+      "isTarget": true,
+      "region": { "x": 0.38, "y": 0.46, "width": 0.14, "height": 0.14 },
+      "hint": "On the coffee table"
+    },
+    {
+      "id": "sleeping-cat",
+      "label": "Sleeping cat",
+      "isTarget": true,
+      "region": { "x": 0.72, "y": 0.36, "width": 0.10, "height": 0.10 },
+      "hint": "On the sofa"
+    },
+    {
+      "id": "red-sneakers",
+      "label": "Red sneakers",
+      "isTarget": true,
+      "region": { "x": 0.28, "y": 0.74, "width": 0.12, "height": 0.14 },
+      "hint": "On the floor"
+    },
+    {
+      "id": "first-aid-kit",
+      "label": "First aid kit",
+      "isTarget": true,
+      "region": { "x": 0.86, "y": 0.74, "width": 0.08, "height": 0.14 },
+      "hint": "Bottom right corner"
+    },
+    {
+      "id": "basketball",
+      "label": "Basketball",
+      "isTarget": false,
+      "region": { "x": 0.10, "y": 0.60, "width": 0.09, "height": 0.14 }
+    },
+    {
+      "id": "green-backpack",
+      "label": "Green backpack",
+      "isTarget": false,
+      "region": { "x": 0.18, "y": 0.52, "width": 0.12, "height": 0.26 }
+    },
+    {
+      "id": "guitar",
+      "label": "Guitar",
+      "isTarget": false,
+      "region": { "x": 0.60, "y": 0.14, "width": 0.07, "height": 0.52 }
+    },
+    {
+      "id": "headphones",
+      "label": "Headphones",
+      "isTarget": false,
+      "region": { "x": 0.54, "y": 0.52, "width": 0.09, "height": 0.08 }
+    },
+    {
+      "id": "soccer-ball",
+      "label": "Soccer ball",
+      "isTarget": false,
+      "region": { "x": 0.36, "y": 0.74, "width": 0.09, "height": 0.14 }
+    },
+    {
+      "id": "dinosaur-toy",
+      "label": "Dinosaur toy",
+      "isTarget": false,
+      "region": { "x": 0.78, "y": 0.74, "width": 0.07, "height": 0.14 }
+    }
+  ]
+}

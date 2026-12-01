@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "GAZE Architecture Guard",
+      "description": "Runs before any file write, create, or delete tool call. Enforces the monorepo structure rules: three separate apps, no cross-app imports, shared gaze logic stays in gaze-core, .kiro/ is never removed.",
+      "trigger": "PreToolUse",
+      "matcher": "write",
+      "action": {
+        "type": "agent",
+        "prompt": "Before you proceed with this file operation, verify it does not violate any of these architecture rules:\n\n1. flight/, find/, and judge/ must remain three separate, independently buildable applications. Do not merge them or create shared entry points between them.\n2. No application may import from another application. flight/ must not import from find/ or judge/, and so on.\n3. Shared gaze-tracking logic (camera access, landmark detection, gaze estimation, calibration, smoothing, dwell, events) belongs exclusively in packages/gaze-core/. If a capability is missing there, add it to Gaze Core — do not duplicate it inside an application.\n4. Applications must import from @gaze/core only through the package's public entry point, never from internal paths like @gaze/core/src/....\n5. Do not remove, rename, or restructure the .kiro/ directory or its contents.\n6. Do not introduce a backend server, database, authentication system, or cloud storage for MVP.\n7. Do not add a dependency to multiple applications if it belongs in Gaze Core instead.\n\nIf the proposed operation would violate any of these rules, block it and explain clearly which rule it breaks and what the correct approach is. If the operation is safe, say nothing and allow it to proceed."
+      }
+    }
+  ]
+}

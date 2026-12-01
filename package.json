@@ -1,0 +1,24 @@
+{
+  "name": "gaze",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev:flight":  "pnpm --filter @gaze/flight dev",
+    "dev:find":    "pnpm --filter @gaze/find dev",
+    "dev:judge":   "pnpm --filter @gaze/judge dev",
+    "dev:landing": "pnpm --filter @gaze/landing dev",
+    "build:core":  "pnpm --filter @gaze/core build",
+    "build:all":   "pnpm --filter @gaze/core build && pnpm --filter \"@gaze/flight|@gaze/find|@gaze/judge|@gaze/landing\" build",
+    "test":        "pnpm -r test",
+    "lint":        "pnpm -r lint",
+    "typecheck":   "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0",
+    "@types/node": "^20.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0"
+  }
+}

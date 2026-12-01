@@ -1,0 +1,81 @@
+﻿{
+  "id": "beach",
+  "name": "Beach Day",
+  "description": "A sunny beach packed with summer gear. Find the listed items before time runs out.",
+  "timeLimit": 90,
+  "difficulty": "easy",
+  "backgroundImage": "/scenes/beach.png",
+  "backgroundSize": { "width": 1536, "height": 1024 },
+  "objects": [
+    {
+      "id": "red-umbrella",
+      "label": "Red beach umbrella",
+      "isTarget": true,
+      "region": { "x": 0.02, "y": 0.02, "width": 0.38, "height": 0.72 },
+      "hint": "Look upper-left"
+    },
+    {
+      "id": "yellow-backpack",
+      "label": "Yellow backpack",
+      "isTarget": true,
+      "region": { "x": 0.02, "y": 0.38, "width": 0.14, "height": 0.35 },
+      "hint": "On the sand to the left"
+    },
+    {
+      "id": "blue-water-bottle",
+      "label": "Blue water bottle",
+      "isTarget": true,
+      "region": { "x": 0.30, "y": 0.42, "width": 0.07, "height": 0.22 },
+      "hint": "On the towel"
+    },
+    {
+      "id": "straw-hat",
+      "label": "Straw hat",
+      "isTarget": true,
+      "region": { "x": 0.17, "y": 0.60, "width": 0.18, "height": 0.18 },
+      "hint": "Lying on the towel"
+    },
+    {
+      "id": "surfboard",
+      "label": "Surfboard",
+      "isTarget": false,
+      "region": { "x": 0.82, "y": 0.14, "width": 0.12, "height": 0.72 }
+    },
+    {
+      "id": "blue-bicycle",
+      "label": "Blue bicycle",
+      "isTarget": false,
+      "region": { "x": 0.42, "y": 0.18, "width": 0.28, "height": 0.60 }
+    },
+    {
+      "id": "beach-ball",
+      "label": "Purple beach ball",
+      "isTarget": false,
+      "region": { "x": 0.60, "y": 0.46, "width": 0.12, "height": 0.18 }
+    },
+    {
+      "id": "green-cooler",
+      "label": "Green cooler box",
+      "isTarget": false,
+      "region": { "x": 0.74, "y": 0.46, "width": 0.12, "height": 0.22 }
+    },
+    {
+      "id": "sunglasses",
+      "label": "Sunglasses",
+      "isTarget": false,
+      "region": { "x": 0.26, "y": 0.72, "width": 0.09, "height": 0.08 }
+    },
+    {
+      "id": "flip-flops",
+      "label": "Orange flip-flops",
+      "isTarget": false,
+      "region": { "x": 0.54, "y": 0.68, "width": 0.14, "height": 0.14 }
+    },
+    {
+      "id": "sand-bucket",
+      "label": "Red sand bucket",
+      "isTarget": false,
+      "region": { "x": 0.86, "y": 0.68, "width": 0.10, "height": 0.22 }
+    }
+  ]
+}

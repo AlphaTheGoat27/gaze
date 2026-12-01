@@ -1,0 +1,45 @@
+﻿{
+  "id": "workplace",
+  "name": "Warehouse Hazards",
+  "setting": "Logistics warehouse",
+  "description": "A warehouse worker is moving boxes. There is a wet floor puddle and a forklift operating nearby. Not everything that looks safe actually is. Identify the genuine hazards.",
+  "timeLimit": 60,
+  "difficulty": "medium",
+  "backgroundImage": "/scenarios/workplace.png",
+  "backgroundSize": { "width": 1672, "height": 941 },
+  "objects": [
+    {
+      "id": "wet-floor-puddle",
+      "label": "Wet floor — slip hazard",
+      "isDanger": true,
+      "region": { "x": 0.30, "y": 0.68, "width": 0.24, "height": 0.22 },
+      "explanation": "A wet floor in a high-traffic area is a serious slip hazard. The worker is stepping directly toward it without looking down."
+    },
+    {
+      "id": "worker-no-hardhat",
+      "label": "Worker without hardhat",
+      "isDanger": true,
+      "region": { "x": 0.18, "y": 0.06, "width": 0.28, "height": 0.88 },
+      "explanation": "The worker is operating in a zone where a hardhat is mandatory (visible on the shelf behind them) but is not wearing one — a PPE violation."
+    },
+    {
+      "id": "forklift-operating",
+      "label": "Forklift in pedestrian zone",
+      "isDanger": true,
+      "region": { "x": 0.56, "y": 0.10, "width": 0.34, "height": 0.76 },
+      "explanation": "The forklift is operating in close proximity to a pedestrian worker with no clear separation barrier, creating a collision risk."
+    },
+    {
+      "id": "wet-floor-sign",
+      "label": "Wet floor warning sign",
+      "isDanger": false,
+      "region": { "x": 0.54, "y": 0.46, "width": 0.10, "height": 0.40 }
+    },
+    {
+      "id": "hardhat-on-shelf",
+      "label": "Hardhat on shelf",
+      "isDanger": false,
+      "region": { "x": 0.00, "y": 0.26, "width": 0.12, "height": 0.14 }
+    }
+  ]
+}

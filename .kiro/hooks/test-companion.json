@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "GAZE Test Companion",
+      "description": "When a new source file is created, checks whether a companion test file is needed and creates one with meaningful edge cases if it does not already exist.",
+      "trigger": "FileCreate",
+      "matcher": "(packages/gaze-core/src|flight/(components|hooks|game)|find/(components|hooks)|judge/(components|hooks))/.*\\.(ts|tsx)$",
+      "action": {
+        "type": "agent",
+        "prompt": "A new source file was just created. Determine whether it needs a companion test file.\n\nSkip test generation for:\n- Configuration files (next.config.ts, tailwind.config.ts, tsconfig.json, vitest.config.ts)\n- Type-only files that export only interfaces and type aliases\n- Static data files (JSON scene/scenario definitions, route data)\n- index.ts barrel files that only re-export\n- Generated files\n\nCreate a test file for:\n- React components in components/ — use @testing-library/react, test visible behaviour not implementation\n- Custom hooks in hooks/ — test state transitions and edge cases with MockGazeProvider from @gaze/core/test-utils\n- Domain logic in game/, scenes/, scenarios/ — pure unit tests, no React, no hardware\n- Gaze Core modules in packages/gaze-core/src/ — pure unit tests using scripted MockGazePoint inputs, never real webcam\n\nTest file placement rules:\n- packages/gaze-core/src/module/foo.ts goes to packages/gaze-core/tests/foo.test.ts\n- flight/components/Foo.tsx goes to flight/tests/Foo.test.tsx\n- flight/hooks/useFoo.ts goes to flight/tests/useFoo.test.ts\n- Same pattern for find/ and judge/\n\nTest quality requirements:\n- Describe observable behaviour: 'awards one point when a danger is detected', not 'calls setScore'\n- Include at least one happy path, one edge case, and one failure or reset case where applicable\n- For dwell logic: test timer start, mid-dwell exit (reset), and completion\n- For scoring: test correct selection, incorrect selection, and duplicate prevention\n- For Gaze Core modules: use scripted coordinate sequences, never real webcam hardware\n- Do not generate empty describe blocks or placeholder tests\n- Import MockGazeProvider from @gaze/core/test-utils for any test that needs gaze input\n\nIf the new file genuinely does not need a test, explain briefly why and do nothing."
+      }
+    }
+  ]
+}

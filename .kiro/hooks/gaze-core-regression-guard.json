@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Gaze Core Test Guard",
+      "description": "Runs the Gaze Core test suite and type check whenever a file inside packages/gaze-core is saved. Catches broken shared tracking code immediately, before it propagates to the three applications.",
+      "trigger": "FileSave",
+      "matcher": "packages/gaze-core/.*\\.(ts|tsx)$",
+      "action": {
+        "type": "command",
+        "command": "pnpm --filter @gaze/core typecheck 2>&1 && pnpm --filter @gaze/core test 2>&1"
+      },
+      "timeout": 120
+    }
+  ]
+}

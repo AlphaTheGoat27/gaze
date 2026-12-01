@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "GAZE Project Context",
+      "description": "Loads architectural context at the start of every session so Kiro understands the monorepo structure, the three independent applications, and the shared Gaze Core foundation before doing any work.",
+      "trigger": "SessionStart",
+      "action": {
+        "type": "agent",
+        "prompt": "You are starting a session in the GAZE repository. Before doing anything else, orient yourself:\n\n1. Read README.md at the repo root.\n2. Read docs/architecture.md if it exists.\n3. Read docs/api.md if it exists.\n4. Note the four buildable units: packages/gaze-core/ (@gaze/core), flight/ (@gaze/flight), find/ (@gaze/find), and judge/ (@gaze/judge).\n5. Understand that packages/gaze-core/ is the shared eye-tracking foundation. No application may implement its own gaze estimation, calibration, smoothing, dwell detection, or event emission.\n6. Understand that all three applications must remain independently buildable and deployable to separate Netlify sites.\n7. Check whether any application has a TODO, unfinished component, or failing test worth noting.\n\nSummarise the current project structure, what has been implemented so far, and any important unfinished work. Keep the summary concise. Do not start implementing anything yet."
+      }
+    }
+  ]
+}

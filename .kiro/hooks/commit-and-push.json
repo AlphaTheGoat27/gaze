@@ -1,0 +1,22 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "GAZE Commit and Push",
+      "description": "Runs pre-push validation (secret check, typecheck), then stages all changes, commits, and pushes to origin/main. Asks for confirmation before running.",
+      "trigger": "AgentStop",
+      "action": {
+        "type": "command",
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$ErrorActionPreference='Stop'; Set-Location 'c:\\Users\\User\\OneDrive\\Desktop\\Documents\\Hackathons\\gaze'; Write-Host ''; Write-Host '=== GAZE pre-push validation ===' -ForegroundColor Cyan; Write-Host ''; Write-Host '[1/4] Checking for .env files about to be committed...' -ForegroundColor Yellow; $staged = git diff --cached --name-only 2>&1; if ($staged -match '\\.env') { Write-Host 'BLOCKED: an .env file is staged. Remove it before pushing.' -ForegroundColor Red; exit 1 }; Write-Host 'OK - no secrets staged.' -ForegroundColor Green; Write-Host ''; Write-Host '[2/4] TypeScript check - @gaze/core...' -ForegroundColor Yellow; pnpm --filter @gaze/core typecheck; if ($LASTEXITCODE -ne 0) { Write-Host 'BLOCKED: @gaze/core typecheck failed.' -ForegroundColor Red; exit 1 }; Write-Host 'OK' -ForegroundColor Green; Write-Host ''; Write-Host '[3/4] TypeScript check - applications...' -ForegroundColor Yellow; pnpm --filter @gaze/flight typecheck; pnpm --filter @gaze/find typecheck; pnpm --filter @gaze/judge typecheck; Write-Host 'OK' -ForegroundColor Green; Write-Host ''; Write-Host '[4/4] Staging all changes...' -ForegroundColor Yellow; git add -A; $status = git status --porcelain; if (-not $status) { Write-Host 'Nothing to commit - working tree clean.' -ForegroundColor Green; exit 0 }; Write-Host 'Staged files:'; git diff --cached --stat; $timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm'; git commit -m \"chore: kiro checkpoint $timestamp\"; if ($LASTEXITCODE -ne 0) { Write-Host 'BLOCKED: git commit failed.' -ForegroundColor Red; exit 1 }; Write-Host ''; Write-Host 'Pushing to origin/main...' -ForegroundColor Yellow; git push origin main; if ($LASTEXITCODE -ne 0) { Write-Host 'Push failed. Check your remote and credentials.' -ForegroundColor Red; exit 1 }; Write-Host ''; Write-Host 'Done. Changes are live on GitHub.' -ForegroundColor Green\""
+      },
+      "timeout": 300,
+      "confirm": {
+        "question": "Commit and push all current changes to GitHub (origin/main)?",
+        "options": [
+          { "id": "push", "label": "Yes, commit and push", "run": true },
+          { "id": "skip", "label": "Not yet",              "run": false }
+        ]
+      }
+    }
+  ]
+}
