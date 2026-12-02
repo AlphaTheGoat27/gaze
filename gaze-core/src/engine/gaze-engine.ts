@@ -1,11 +1,14 @@
-﻿import { GazeEventManager } from "../events/event-manager";
+import { GazeEventManager } from "../events/event-manager";
 import { DwellManager } from "../dwell/dwell-manager";
 import { FixationDetector } from "../fixation/fixation-detector";
+import { HeadCompensator, type HeadCompensationConfig } from "../head/head-compensator";
+import { meanPose, type HeadPose } from "../head/head-pose";
 import { GazeProcessor } from "../processor/gaze-processor";
 import { applyMapping, type AffineMapping } from "../calibration/calibration-math";
 import {
   DEFAULT_GAZE_CONFIG,
   type DwellRegion,
+  type GazePoint,
   type GazeProcessorConfig,
   type GazeState,
   type RawGazePoint,
@@ -16,6 +19,15 @@ export interface GazeEngineOptions {
   getViewport?: () => { width: number; height: number };
   dwellCooldown?: number;
   dwellTrackingLoss?: "pause" | "reset";
+  /** Head-movement compensation settings. See HeadCompensationConfig. */
+  headCompensation?: Partial<HeadCompensationConfig>;
+}
+
+/** Mean calibrated gaze (before head compensation) and mean head pose over a capture window. */
+export interface RecenterCapture {
+  point: GazePoint | null;
+  pose: HeadPose | null;
+  count: number;
 }
 
 const INITIAL_STATE: GazeState = {
@@ -43,6 +55,7 @@ const defaultViewport = (): { width: number; height: number } => ({
  */
 export class GazeEngine {
   readonly events = new GazeEventManager();
+  readonly head: HeadCompensator;
   private readonly config: GazeProcessorConfig;
   private readonly processor: GazeProcessor;
   private readonly fixation: FixationDetector;
@@ -53,10 +66,12 @@ export class GazeEngine {
   private readonly listeners = new Set<() => void>();
   private readonly rawListeners = new Set<(raw: RawGazePoint) => void>();
   private frameTimes: number[] = [];
+  private readonly captures = new Set<{ points: GazePoint[]; poses: HeadPose[] }>();
 
   constructor(options: GazeEngineOptions = {}) {
     this.config = { ...DEFAULT_GAZE_CONFIG, ...options.config };
     this.getViewport = options.getViewport ?? defaultViewport;
+    this.head = new HeadCompensator(options.headCompensation);
     this.processor = new GazeProcessor(this.config, this.events);
     this.fixation = new FixationDetector(this.config.fixationRadius, this.config.fixationDuration);
     this.dwell = new DwellManager(this.events, {
@@ -80,6 +95,22 @@ export class GazeEngine {
     this.rawListeners.add(listener);
     return () => {
       this.rawListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Start recording calibrated gaze (before head compensation) and head pose. Call the returned
+   * function to stop and get the means.
+   */
+  beginCapture(): () => RecenterCapture {
+    const capture = { points: [] as GazePoint[], poses: [] as HeadPose[] };
+    this.captures.add(capture);
+    return () => {
+      this.captures.delete(capture);
+      const n = capture.points.length;
+      const point = n === 0 ? null : { x: capture.points.reduce((a, p) => a + p.x, 0) / n, y: capture.points.reduce((a, p) => a + p.y, 0) / n };
+      const pose = meanPose(capture.poses);
+      return { point, pose, count: n };
     };
   }
 
@@ -125,8 +156,15 @@ export class GazeEngine {
     this.processor.tick(raw.timestamp);
     this.syncTracking(raw.timestamp);
     const mapped = this.mapping ? { ...raw, ...applyMapping(this.mapping, raw) } : raw;
+    for (const c of this.captures) {
+      c.points.push({ x: mapped.x, y: mapped.y });
+      if (raw.pose) c.poses.push(raw.pose);
+    }
+    // Head compensation shifts the point; a head far from the calibration pose scales confidence to 0.
+    const comp = this.head.compensate({ x: mapped.x, y: mapped.y }, raw.pose);
+    const compensated: RawGazePoint = { ...mapped, ...comp.point, confidence: mapped.confidence * comp.confidenceFactor };
     const wasTracking = this.processor.isTracking;
-    const smoothed = this.processor.process(mapped);
+    const smoothed = this.processor.process(compensated);
     if (!smoothed) {
       this.syncTracking(raw.timestamp);
       this.state = { ...this.state, fps: this.fps(raw.timestamp) };

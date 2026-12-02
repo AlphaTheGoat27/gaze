@@ -1,10 +1,12 @@
-﻿import type { CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import type { CalibrationUiState } from "./calibration-manager";
 
 export interface CalibrationOverlayProps {
   state: CalibrationUiState;
   onRecalibrate: () => void;
   onClose: () => void;
+  /** Show a hint to move the head slightly between dots, which lets calibration learn head compensation. Default true. */
+  headMovementHint?: boolean;
 }
 
 const QUALITY_COLOR = { poor: "#f74f4f", acceptable: "#f7c94f", good: "#4ff79a" } as const;
@@ -32,7 +34,7 @@ const button: CSSProperties = {
 };
 
 /** Full-screen calibration UI. Owned by @gaze/core; rendered by GazeProvider. */
-export function CalibrationOverlay({ state, onRecalibrate, onClose }: CalibrationOverlayProps) {
+export function CalibrationOverlay({ state, onRecalibrate, onClose, headMovementHint = true }: CalibrationOverlayProps) {
   const { status, point, result } = state;
   const showResult = status === "complete" && result !== null;
   return (
@@ -46,6 +48,11 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose }: Calibratio
           <p style={{ position: "absolute", top: "4rem", width: "100%", textAlign: "center", color: "#8080a0", margin: 0 }}>
             Point {state.pointIndex + 1} of {state.totalPoints}
           </p>
+          {headMovementHint && (
+            <p data-testid="calibration-head-hint" style={{ position: "absolute", top: "6rem", width: "100%", textAlign: "center", color: "#8080a0", fontSize: "0.9rem", margin: 0 }}>
+              Keep your eyes on the dot and move your head a little between dots
+            </p>
+          )}
           <div data-testid="calibration-dot" style={{ position: "absolute", left: `${point.x * 100}%`, top: `${point.y * 100}%` }}>
             <div
               style={{

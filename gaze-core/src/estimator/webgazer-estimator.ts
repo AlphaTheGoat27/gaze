@@ -1,4 +1,5 @@
-﻿import { BaseEstimator } from "./gaze-estimator";
+﻿import { estimateHeadPose, type FaceLandmarks, type HeadPose } from "../head/head-pose";
+import { BaseEstimator } from "./gaze-estimator";
 
 /** The subset of the WebGazer API used here. Typed locally because WebGazer ships no types. */
 export interface WebGazerLike {
@@ -12,6 +13,10 @@ export interface WebGazerLike {
   showFaceFeedbackBox?(show: boolean): WebGazerLike;
   saveDataAcrossSessions?(save: boolean): WebGazerLike;
   recordScreenPosition?(x: number, y: number, type?: string): unknown;
+  /** FaceMesh tracker; getPositions() returns the 468 landmarks of the latest frame in video pixels. */
+  getTracker?(): { getPositions?(): FaceLandmarks | null | undefined } | null | undefined;
+  /** The canvas the tracker reads. Its size is the landmark coordinate space. */
+  getVideoElementCanvas?(): { width: number; height: number } | null | undefined;
 }
 
 export type WebGazerLoader = () => Promise<WebGazerLike>;
@@ -72,7 +77,21 @@ export class WebGazerEstimator extends BaseEstimator {
     if (!this.running || !data) return;
     const { width, height } = this.getViewport();
     if (width <= 0 || height <= 0) return;
-    this.emitRaw({ x: data.x / width, y: data.y / height, confidence: 1, timestamp: this.now() });
+    const pose = this.readPose();
+    this.emitRaw({ x: data.x / width, y: data.y / height, confidence: 1, timestamp: this.now(), ...(pose ? { pose } : {}) });
+  }
+
+  /** Head pose of the frame WebGazer just processed. Landmarks are read in place and never kept. */
+  private readPose(): HeadPose | null {
+    try {
+      const landmarks = this.gazer?.getTracker?.()?.getPositions?.();
+      const canvas = this.gazer?.getVideoElementCanvas?.();
+      if (!landmarks || !canvas) return null;
+      return estimateHeadPose(landmarks, { width: canvas.width, height: canvas.height });
+    } catch {
+      // Pose is optional. A tracker without landmarks must not stop gaze output.
+      return null;
+    }
   }
 
   private hideBuiltInUi(gazer: WebGazerLike): void {

@@ -21,6 +21,8 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 > - New exports: `useGazeControls` (start/stop the camera, switch to the mouse fallback), `GazeDebugOverlay`, `CalibrationOverlay`, `CalibrationFailedError`, `DEFAULT_GAZE_CONFIG`, and the types `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeEventHandler`, `DwellOptions`, `DwellState`, `CalibrationUiState`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`.
 > - `@gaze/core/test-utils` adds `MockGazeEstimator`. `MockGazeProvider` takes optional `config` and `intervalMs`. `emitGazeScript` takes an optional target estimator. `MockGazeScript` adds optional `confidence`.
 
+> **Head-movement compensation (additions only).** `useGazeControls()` gains `headCompensation`, `setHeadCompensation` and `recenter`. New exports: `useHeadPose`, `DEFAULT_HEAD_COMPENSATION`, `DEFAULT_HEAD_GAINS`, and the types `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult`. `RawGazePoint` gains an optional `pose`. `CalibrationOverlayProps` gains an optional `headMovementHint`. `MockGazeScript` gains an optional `pose`. Nothing was removed or renamed.
+
 ---
 
 ## Exports at a glance
@@ -32,12 +34,15 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 | `useCalibration` | hook | Start or reset calibration |
 | `useDwell` | hook | Register dwell regions, read their progress |
 | `useGazeEvents` | hook | Subscribe to `GazeEvent`s |
-| `useGazeControls` | hook | Start or stop tracking, switch webcam or mouse input |
+| `useGazeControls` | hook | Start or stop tracking, switch webcam or mouse input, turn head compensation on or off, recenter |
+| `useHeadPose` | hook | Live head pose, its change since calibration and the correction being applied |
 | `GazeDebugOverlay` | component | Developer overlay: cursor, status, dwell readout |
 | `CalibrationOverlay` | component | The calibration UI (`GazeProvider` already renders it) |
 | `CalibrationFailedError` | class | Rejection type of `useCalibration().start()` |
 | `DEFAULT_GAZE_CONFIG` | const | Default `GazeProcessorConfig` |
-| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps` |
+| `DEFAULT_HEAD_COMPENSATION` | const | Default `HeadCompensationConfig` |
+| `DEFAULT_HEAD_GAINS` | const | Default pose-to-gaze gains, used until calibration learns its own |
+| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
 
 ---
 
@@ -115,10 +120,78 @@ interface GazeControls {
   stop(): void;
   /** Stops, switches, resets calibration, and restarts if tracking was running. */
   setInputSource(source: GazeInputSource): Promise<void>;
+  /** Whether head-movement compensation is on (default true). */
+  headCompensation: boolean;
+  setHeadCompensation(enabled: boolean): void;
+  /**
+   * One-point drift correction. Show a dot at `target` (default screen centre, 0.5 / 0.5), call this, and
+   * the user looks at the dot. Rejects when tracking is not running or too few samples arrive.
+   */
+  recenter(target?: GazePoint, options?: RecenterOptions): Promise<RecenterResult>;
+}
+
+interface RecenterOptions {
+  settleMs?: number;   // ms to find the target before samples count, default 600
+  sampleMs?: number;   // ms of sampling, default 1000
+  minSamples?: number; // fewer than this rejects, default 5
+}
+
+interface RecenterResult {
+  offset: GazePoint;   // offset now added to gaze: target minus the mean calibrated gaze, normalized
+  samples: number;
 }
 ```
 
-In mouse mode the pointer position stands in for gaze, and the whole pipeline (smoothing, fixation, dwell, events) runs unchanged. Every app uses this for its mouse fallback.
+In mouse mode the pointer position stands in for gaze, and the whole pipeline (smoothing, fixation, dwell, events) runs unchanged. Every app uses this for its mouse fallback. In mouse mode `recenter()` resolves at once with a zero offset.
+
+---
+
+## `useHeadPose()`
+
+WebGazer reads only the eyes, so a head move after calibration moves the pointer. `@gaze/core` reads the head pose from the face landmarks, subtracts the estimated effect of the move, and lowers confidence when the head is too far from where it was at calibration. It is on by default and needs no code in an app. `useHeadPose()` exposes its state for debug panels and re-renders every frame.
+
+```typescript
+function useHeadPose(): HeadStatus;
+
+interface HeadStatus {
+  enabled: boolean;
+  calibrated: boolean;             // a reference pose exists
+  pose: HeadPose | null;           // smoothed current pose, null without a webcam face
+  reference: HeadPose | null;      // mean pose during calibration, or at the last recenter
+  delta: HeadPoseDelta | null;     // change from the reference
+  correction: GazePoint;           // shift added to gaze this frame (pose part plus recenter offset)
+  bias: GazePoint;                 // offset from the last recenter
+  learned: { x: boolean; y: boolean }; // gains learned in calibration (false = defaults)
+  confidenceFactor: number;        // 1 near the reference pose, 0 at the limits
+}
+
+interface HeadPose {
+  x: number; y: number;  // eye midpoint as a fraction of the camera frame
+  scale: number;         // eye-corner distance as a fraction of frame width (grows when closer)
+  yaw: number; pitch: number; roll: number; // radians, approximate
+}
+
+interface HeadPoseDelta {
+  dx: number; dy: number;  // shift in inter-eye distances
+  dScale: number;          // ln(scale / reference scale)
+  dYaw: number; dPitch: number; dRoll: number;
+}
+
+/** Pass partial values through GazeProvider runtimeOptions={{ headCompensation: { ... } }}. */
+interface HeadCompensationConfig {
+  enabled: boolean;         // default true
+  poseSmoothing: number;    // EMA alpha on the pose, default 0.4
+  maxCorrection: number;    // largest pose correction per axis, default 0.3
+  hardLimits: { translation: number; scale: number; rotation: number }; // default 2 eye widths, 0.35 (ln), 0.6 rad
+  softFraction: number;     // confidence starts falling at this fraction of a limit, default 0.5
+  defaultGains: HeadGains;  // used where calibration saw too little head movement
+  minImprovement: number;   // a fitted axis must cut error by this fraction, default 0.1
+}
+
+interface HeadGains { x: readonly number[]; y: readonly number[] } // six gains: dx, dy, dScale, dYaw, dPitch, dRoll
+```
+
+Behaviour: past the hard limits the confidence factor is 0, samples are dropped, and `gaze:lost` fires after `trackingTimeout`, so an app that freezes on loss (FLIGHT) freezes. Mouse input and the mock provider give no pose, so compensation does nothing there. Landmarks and pose stay in the browser and are never stored or sent. The automated tests check the math with scripted poses only. Whether the pointer stays on target when a real head moves has to be checked with a real webcam (see `gaze-core/README.md`, section Head movement).
 
 ---
 
@@ -266,6 +339,8 @@ interface CalibrationOverlayProps {
   state: CalibrationUiState;
   onRecalibrate: () => void;
   onClose: () => void;
+  /** Hint to move the head a little between dots, which lets calibration learn head compensation. Default true. */
+  headMovementHint?: boolean;
 }
 
 interface CalibrationUiState {
@@ -286,7 +361,7 @@ interface CalibrationUiState {
 
 ```typescript
 interface GazePoint { x: number; y: number }
-interface RawGazePoint { x: number; y: number; confidence: number; timestamp: number }
+interface RawGazePoint { x: number; y: number; confidence: number; timestamp: number; pose?: HeadPose }
 type GazeInputSource = "webcam" | "mouse";
 type CameraStatus = "idle" | "requesting" | "active" | "denied" | "error" | "disconnected";
 type CalibrationStatus = "idle" | "running" | "complete" | "failed";
@@ -309,6 +384,7 @@ interface MockGazeScript {
   regionId?: string;    // label only, documents the intended target
   timestamp: number;    // ms; also drives the engine clock
   confidence?: number;  // default 1
+  pose?: HeadPose;      // head pose for this step, to test head compensation without a camera
 }
 
 interface MockGazeProviderProps {

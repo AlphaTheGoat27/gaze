@@ -1,4 +1,5 @@
-﻿import { BaseEstimator } from "../estimator/gaze-estimator";
+import { BaseEstimator } from "../estimator/gaze-estimator";
+import type { HeadPose } from "../head/head-pose";
 import type { RawGazePoint } from "../types";
 
 export interface MockGazeScript {
@@ -11,6 +12,8 @@ export interface MockGazeScript {
   timestamp: number;
   /** defaults to 1 */
   confidence?: number;
+  /** head pose for this step, to exercise head compensation without a camera */
+  pose?: HeadPose;
 }
 
 const active = new Set<MockGazeEstimator>();
@@ -31,7 +34,7 @@ export class MockGazeEstimator extends BaseEstimator {
   }
 
   emit(step: MockGazeScript): void {
-    const point: RawGazePoint = { x: step.x, y: step.y, confidence: step.confidence ?? 1, timestamp: step.timestamp };
+    const point: RawGazePoint = { x: step.x, y: step.y, confidence: step.confidence ?? 1, timestamp: step.timestamp, ...(step.pose ? { pose: step.pose } : {}) };
     this.lastTimestamp = step.timestamp;
     this.emitRaw(point);
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { WebGazerEstimator, type WebGazerLike } from "../src/estimator/webgazer-estimator";
+import { mesh } from "./helpers/face-mesh";
 
 type Listener = (data: { x: number; y: number } | null, elapsed: number) => void;
 
@@ -78,5 +79,37 @@ describe("WebGazerEstimator", () => {
     await estimator.start();
     estimator.train(0.25, 0.5);
     expect(gazer.recordScreenPosition).toHaveBeenCalledWith(200, 200, "click");
+  });
+});
+
+describe("WebGazerEstimator head pose", () => {
+  it("attaches the head pose read from the tracker landmarks", async () => {
+    const { gazer, estimator, push, points } = setup();
+    Object.assign(gazer, {
+      getTracker: () => ({ getPositions: () => mesh({ cx: 384, cy: 192, eye: 96 }) }),
+      getVideoElementCanvas: () => ({ width: 640, height: 480 }),
+    });
+    await estimator.start();
+    push({ x: 400, y: 100 });
+    const sample = points.mock.calls[0]?.[0] as { pose?: { x: number; y: number; scale: number } } | undefined;
+    expect(sample?.pose?.x).toBeCloseTo(0.6);
+    expect(sample?.pose?.y).toBeCloseTo(0.4);
+    expect(sample?.pose?.scale).toBeCloseTo(0.15);
+  });
+
+  it("still emits gaze without a pose when landmarks are unavailable or the tracker throws", async () => {
+    const { gazer, estimator, push, points } = setup();
+    await estimator.start();
+    push({ x: 400, y: 100 });
+    Object.assign(gazer, { getTracker: () => ({ getPositions: () => null }), getVideoElementCanvas: () => ({ width: 640, height: 480 }) });
+    push({ x: 400, y: 100 });
+    Object.assign(gazer, {
+      getTracker: () => {
+        throw new Error("no tracker");
+      },
+    });
+    push({ x: 400, y: 100 });
+    expect(points).toHaveBeenCalledTimes(3);
+    for (const call of points.mock.calls) expect(call[0]).not.toHaveProperty("pose");
   });
 });

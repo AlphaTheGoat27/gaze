@@ -1,4 +1,6 @@
-﻿export interface GazePoint {
+import type { HeadPose } from "./head/head-pose";
+
+export interface GazePoint {
   x: number;
   y: number;
 }
@@ -11,6 +13,8 @@ export interface RawGazePoint {
   confidence: number;
   /** milliseconds, same clock for every sample (performance.now()) */
   timestamp: number;
+  /** Head pose of the same frame, when the estimator can supply one. Used for head compensation. */
+  pose?: HeadPose;
 }
 
 export type CameraStatus =

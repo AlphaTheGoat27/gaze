@@ -5,6 +5,7 @@ import {
   useGaze,
   useGazeControls,
   useGazeEvents,
+  useHeadPose,
   type CalibrationQuality,
   type DwellRegion,
 } from "@gaze/core";
@@ -25,6 +26,7 @@ const QUALITY_COLOR: Record<CalibrationQuality, string> = { poor: C.danger, acce
 const REGION_ID = "dwell-test";
 const REGION_SIZE = 220;
 const RING = 2 * Math.PI * 54;
+const DEG = 180 / Math.PI;
 
 const panel: CSSProperties = {
   position: "fixed",
@@ -93,6 +95,9 @@ export function App() {
   const controls = useGazeControls();
   const calibration = useCalibration();
   const log = useEventLog();
+  const head = useHeadPose();
+  const [recentering, setRecentering] = useState(false);
+  const [recenterMessage, setRecenterMessage] = useState<string | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const regions = useRegion(regionRef);
   const { progress, completedRegionId } = useDwell(regions, { cooldown: 1000 });
@@ -114,6 +119,19 @@ export function App() {
       setCalibrationError(err instanceof Error ? err.message : String(err));
     }
   }, [calibration]);
+
+  const recenter = useCallback(async (): Promise<void> => {
+    setRecenterMessage(null);
+    setRecentering(true);
+    try {
+      const result = await controls.recenter({ x: 0.5, y: 0.5 });
+      setRecenterMessage(`recentered: offset ${result.offset.x.toFixed(3)}, ${result.offset.y.toFixed(3)} from ${result.samples} samples`);
+    } catch (err: unknown) {
+      setRecenterMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRecentering(false);
+    }
+  }, [controls]);
 
   const cursor = gaze.gaze ? { x: gaze.gaze.x * window.innerWidth, y: gaze.gaze.y * window.innerHeight } : null;
 
@@ -139,6 +157,18 @@ export function App() {
           />
           Mouse fallback
         </label>
+        <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: 48, cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={controls.headCompensation}
+            onChange={(e) => controls.setHeadCompensation(e.target.checked)}
+            style={{ width: 20, height: 20 }}
+          />
+          Head compensation
+        </label>
+        <button type="button" style={{ ...button, background: C.border }} onClick={() => void recenter()} disabled={recentering}>
+          Recenter
+        </button>
       </div>
 
       <div style={{ ...panel, ...mono, top: 120, left: 24, minWidth: 260, lineHeight: 1.7 }} aria-live="polite">
@@ -162,6 +192,49 @@ export function App() {
         {!running && <div style={{ color: C.muted }}>Press start to begin.</div>}
       </div>
 
+      <div style={{ ...panel, ...mono, top: 120, right: 24, minWidth: 300, lineHeight: 1.7 }} aria-live="off">
+        <div style={{ color: C.muted, marginBottom: "0.5rem" }}>HEAD POSE</div>
+        <div>
+          compensation:{" "}
+          <span style={{ color: head.enabled ? C.success : C.warning }}>{head.enabled ? "on" : "off"}</span>
+        </div>
+        <div>reference: {head.calibrated ? "set (calibrated)" : "none, calibrate first"}</div>
+        {head.pose ? (
+          <>
+            <div>yaw: {(head.pose.yaw * DEG).toFixed(1)} deg</div>
+            <div>pitch: {(head.pose.pitch * DEG).toFixed(1)} deg</div>
+            <div>roll: {(head.pose.roll * DEG).toFixed(1)} deg</div>
+            <div>
+              position: {head.pose.x.toFixed(3)}, {head.pose.y.toFixed(3)}
+            </div>
+            <div>scale: {head.pose.scale.toFixed(3)}</div>
+          </>
+        ) : (
+          <div style={{ color: C.muted }}>no pose (needs the webcam and a face)</div>
+        )}
+        {head.delta && (
+          <>
+            <div>
+              moved: {head.delta.dx.toFixed(2)}, {head.delta.dy.toFixed(2)} eye widths
+            </div>
+            <div>
+              turned: {(head.delta.dYaw * DEG).toFixed(1)} / {(head.delta.dPitch * DEG).toFixed(1)} / {(head.delta.dRoll * DEG).toFixed(1)} deg
+            </div>
+          </>
+        )}
+        <div>
+          correction: {head.correction.x.toFixed(3)}, {head.correction.y.toFixed(3)}
+        </div>
+        <div>
+          recenter offset: {head.bias.x.toFixed(3)}, {head.bias.y.toFixed(3)}
+        </div>
+        <div>
+          gains learned: x {head.learned.x ? "yes" : "default"}, y {head.learned.y ? "yes" : "default"}
+        </div>
+        <div style={{ color: head.confidenceFactor < 1 ? C.warning : C.text }}>head confidence: {head.confidenceFactor.toFixed(2)}</div>
+        {recenterMessage && <div style={{ color: C.muted, maxWidth: 300 }}>{recenterMessage}</div>}
+      </div>
+
       <div style={{ ...panel, ...mono, bottom: 24, left: 24, minWidth: 260 }}>
         <div style={{ color: C.muted, marginBottom: "0.5rem" }}>EVENTS</div>
         {log.length === 0 && <div style={{ color: C.muted }}>none yet</div>}
@@ -173,8 +246,9 @@ export function App() {
       </div>
 
       <div style={{ ...panel, bottom: 24, right: 24, maxWidth: 340, color: C.muted, fontSize: "0.85rem", lineHeight: 1.6 }}>
-        Look at the box in the middle for 1.5 s to complete a dwell. Accuracy depends on your camera, lighting and
-        calibration. It has not been verified automatically: check it yourself with a real webcam.
+        Look at the box in the middle for 1.5 s to complete a dwell. To compare head compensation, calibrate, then
+        move your head while watching the box with the checkbox on and off. Recenter fixes remaining drift. Accuracy
+        depends on your camera, lighting and calibration. It has not been verified automatically: check it yourself with a real webcam.
       </div>
 
       <div
@@ -218,6 +292,19 @@ export function App() {
         </svg>
         <div style={{ ...mono, color: C.muted, marginTop: "0.5rem" }}>completed: {completions}</div>
       </div>
+
+      {recentering && (
+        <div
+          role="status"
+          aria-label="Look at the dot to recenter"
+          style={{ position: "fixed", zIndex: 40, inset: 0, background: "rgba(8,8,16,0.6)", pointerEvents: "none" }}
+        >
+          <p style={{ position: "absolute", top: "4rem", width: "100%", textAlign: "center", margin: 0, letterSpacing: "0.1em" }}>
+            Look at the dot and keep your head where it is
+          </p>
+          <div style={{ position: "absolute", left: "50%", top: "50%", width: 16, height: 16, marginLeft: -8, marginTop: -8, borderRadius: "50%", background: "#fff" }} />
+        </div>
+      )}
 
       {cursor && (
         <div

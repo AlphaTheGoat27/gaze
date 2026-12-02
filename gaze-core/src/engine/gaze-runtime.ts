@@ -1,8 +1,9 @@
-﻿import { CalibrationFailedError, CalibrationManager, type CalibrationOptions } from "../calibration/calibration-manager";
+import { CalibrationFailedError, CalibrationManager, type CalibrationOptions } from "../calibration/calibration-manager";
 import { CameraManager } from "../camera/camera-manager";
 import type { GazeEstimator } from "../estimator/gaze-estimator";
 import { MouseGazeSource } from "../estimator/mouse-source";
-import type { CalibrationResult, GazeInputSource, GazeProcessorConfig } from "../types";
+import type { HeadCompensationConfig } from "../head/head-compensator";
+import type { CalibrationResult, GazeInputSource, GazePoint, GazeProcessorConfig } from "../types";
 import { GazeEngine } from "./gaze-engine";
 
 export interface GazeRuntimeOptions {
@@ -19,6 +20,25 @@ export interface GazeRuntimeOptions {
   calibration?: CalibrationOptions;
   dwellCooldown?: number;
   dwellTrackingLoss?: "pause" | "reset";
+  /** Head-movement compensation settings (enabled by default). */
+  headCompensation?: Partial<HeadCompensationConfig>;
+  /** Replaces setTimeout for the recenter waits (tests). */
+  wait?: (ms: number) => Promise<void>;
+}
+
+export interface RecenterOptions {
+  /** ms to let the user find the target before samples count, default 600 */
+  settleMs?: number;
+  /** ms of sample collection, default 1000 */
+  sampleMs?: number;
+  /** fewer samples than this rejects, default 5 */
+  minSamples?: number;
+}
+
+export interface RecenterResult {
+  /** Offset now added to gaze (target minus the mean calibrated gaze), normalized. */
+  offset: GazePoint;
+  samples: number;
 }
 
 async function defaultCreateEstimator(source: GazeInputSource): Promise<GazeEstimator> {
@@ -49,6 +69,8 @@ export class GazeRuntime {
   private readonly createEstimator: (source: GazeInputSource) => GazeEstimator | Promise<GazeEstimator>;
   private readonly now: () => number;
   private readonly tickIntervalMs: number;
+  private readonly wait: (ms: number) => Promise<void>;
+  private recentering: Promise<RecenterResult> | null = null;
 
   constructor(options: GazeRuntimeOptions = {}) {
     this.source = options.inputSource ?? "webcam";
@@ -56,12 +78,14 @@ export class GazeRuntime {
     this.createEstimator = options.createEstimator ?? defaultCreateEstimator;
     this.now = options.now ?? (() => performance.now());
     this.tickIntervalMs = options.tickIntervalMs ?? 100;
+    this.wait = options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.camera = options.camera ?? new CameraManager();
     this.engine = new GazeEngine({
       config: options.config,
       getViewport: options.getViewport,
       dwellCooldown: options.dwellCooldown,
       dwellTrackingLoss: options.dwellTrackingLoss,
+      headCompensation: options.headCompensation,
     });
     this.calibration = new CalibrationManager({
       ...options.calibration,
@@ -78,12 +102,18 @@ export class GazeRuntime {
       }
     });
     this.engine.onRaw((raw) => this.calibration.addSample(raw));
-    this.calibration.events.on("calibration:start", () => this.engine.setMapping(null));
+    this.calibration.events.on("calibration:start", () => {
+      this.engine.setMapping(null);
+      this.engine.head.reset();
+    });
     this.calibration.subscribe(() => {
       const s = this.calibration.getState();
       this.engine.patch({ calibrationStatus: s.status, calibrationQuality: s.quality });
     });
-    this.calibration.events.on("calibration:complete", () => this.engine.setMapping(this.calibration.mapping));
+    this.calibration.events.on("calibration:complete", () => {
+      this.engine.setMapping(this.calibration.mapping);
+      this.engine.head.fit(this.calibration.headSamples);
+    });
   }
 
   get inputSource(): GazeInputSource {
@@ -133,9 +163,45 @@ export class GazeRuntime {
     return this.calibration.start();
   }
 
+  /** Turn head-movement compensation on or off (for A/B comparison). */
+  setHeadCompensation(enabled: boolean): void {
+    this.engine.head.setEnabled(enabled);
+  }
+
+  /**
+   * One-point drift correction. The caller shows a dot at 	arget (default: screen centre) and the user
+   * looks at it. After settleMs the runtime averages sampleMs of gaze, stores the offset to the target
+   * and takes the current head pose as the new reference pose. Rejects when tracking is not running or
+   * too few samples arrive. Mouse input has nothing to correct and resolves with a zero offset.
+   */
+  recenter(target: GazePoint = { x: 0.5, y: 0.5 }, options: RecenterOptions = {}): Promise<RecenterResult> {
+    if (this.source === "mouse") return Promise.resolve({ offset: { x: 0, y: 0 }, samples: 0 });
+    if (!this.recentering) {
+      const promise = this.doRecenter(target, options).finally(() => {
+        if (this.recentering === promise) this.recentering = null;
+      });
+      this.recentering = promise;
+    }
+    return this.recentering;
+  }
+
   dispose(): void {
     this.stop();
     this.calibration.reset();
+  }
+
+  private async doRecenter(target: GazePoint, options: RecenterOptions): Promise<RecenterResult> {
+    if (!this.started) throw new Error("Gaze tracking is not running");
+    await this.wait(options.settleMs ?? 600);
+    const stop = this.engine.beginCapture();
+    await this.wait(options.sampleMs ?? 1000);
+    const capture = stop();
+    if (!capture.point || capture.count < (options.minSamples ?? 5)) {
+      throw new Error(`Too few gaze samples to recenter (${capture.count}). Is the camera tracking your face?`);
+    }
+    const offset = { x: target.x - capture.point.x, y: target.y - capture.point.y };
+    this.engine.head.rebase(capture.pose, offset);
+    return { offset, samples: capture.count };
   }
 
   private async doStart(): Promise<void> {

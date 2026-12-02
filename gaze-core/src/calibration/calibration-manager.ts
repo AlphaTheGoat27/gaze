@@ -1,4 +1,6 @@
-﻿import { TypedEmitter } from "../events/emitter";
+import { TypedEmitter } from "../events/emitter";
+import type { HeadFitSample } from "../head/head-compensator";
+import type { HeadPose } from "../head/head-pose";
 import type { CalibrationQuality, CalibrationResult, CalibrationStatus, GazePoint, RawGazePoint } from "../types";
 import {
   applyMapping,
@@ -55,6 +57,8 @@ export class CalibrationManager {
   private readonly listeners = new Set<() => void>();
   private currentMapping: AffineMapping | null = null;
   private samples: GazePoint[] = [];
+  private samplePoses: Array<HeadPose | undefined> = [];
+  private fitSamples: HeadFitSample[] = [];
   private collecting = false;
   private runId = 0;
   private running: Promise<CalibrationResult> | null = null;
@@ -91,6 +95,14 @@ export class CalibrationManager {
     return this.currentMapping;
   }
 
+  /**
+   * Head pose and leftover error for every sample of the last finished run (samples without a pose are
+   * left out). Feeds head compensation. Empty until a run completes.
+   */
+  get headSamples(): readonly HeadFitSample[] {
+    return this.fitSamples;
+  }
+
   getState = (): CalibrationUiState => this.state;
 
   subscribe = (listener: () => void): (() => void) => {
@@ -104,6 +116,7 @@ export class CalibrationManager {
   addSample(raw: RawGazePoint): void {
     if (!this.collecting || !this.currentTarget || !Number.isFinite(raw.x) || !Number.isFinite(raw.y)) return;
     this.samples.push({ x: raw.x, y: raw.y });
+    this.samplePoses.push(raw.pose);
     this.train?.(this.currentTarget);
   }
 
@@ -123,6 +136,8 @@ export class CalibrationManager {
     this.collecting = false;
     this.currentTarget = null;
     this.samples = [];
+    this.samplePoses = [];
+    this.fitSamples = [];
     this.currentMapping = null;
     this.setState(this.idleState());
   }
@@ -135,6 +150,8 @@ export class CalibrationManager {
     const id = ++this.runId;
     const cancelled = (): boolean => id !== this.runId;
     const collected: CalibrationPointData[] = [];
+    const posesByPoint: Array<Array<HeadPose | undefined>> = [];
+    this.fitSamples = [];
     this.setState({ ...this.idleState(), status: "running" });
     this.events.emit("calibration:start", { totalPoints: this.grid.length });
 
@@ -142,6 +159,7 @@ export class CalibrationManager {
       const target = this.grid[i];
       if (!target) continue;
       this.samples = [];
+      this.samplePoses = [];
       this.currentTarget = target;
       this.setState({ ...this.state, point: target, pointIndex: i });
       this.events.emit("calibration:point", { index: i, point: target });
@@ -152,6 +170,7 @@ export class CalibrationManager {
       this.collecting = false;
       if (cancelled()) throw new CalibrationFailedError("Calibration cancelled");
       collected.push({ target, samples: this.samples });
+      posesByPoint.push(this.samplePoses);
       if (this.samples.length < this.minSamples) {
         return this.fail(`Too few gaze samples at point ${i + 1} (${this.samples.length}). Is the camera tracking your face?`);
       }
@@ -164,9 +183,23 @@ export class CalibrationManager {
     const result: CalibrationResult = { quality: score.quality, timestamp: this.now(), score: score.score };
     // A poor fit is not applied: it would make tracking worse than the uncorrected estimator.
     this.currentMapping = fit && result.quality !== "poor" ? fit : null;
+    this.fitSamples = this.buildFitSamples(collected, posesByPoint);
     this.setState({ status: "complete", quality: result.quality, point: null, pointIndex: this.grid.length, totalPoints: this.grid.length, result });
     this.events.emit("calibration:complete", result);
     return result;
+  }
+
+  private buildFitSamples(collected: CalibrationPointData[], posesByPoint: Array<Array<HeadPose | undefined>>): HeadFitSample[] {
+    const out: HeadFitSample[] = [];
+    collected.forEach((point, i) => {
+      point.samples.forEach((sample, j) => {
+        const pose = posesByPoint[i]?.[j];
+        if (!pose) return;
+        const mapped = this.currentMapping ? applyMapping(this.currentMapping, sample) : sample;
+        out.push({ pose, residual: { x: point.target.x - mapped.x, y: point.target.y - mapped.y } });
+      });
+    });
+    return out;
   }
 
   private fail(reason: string): never {
