@@ -36,6 +36,8 @@ What the page shows:
 - An **event log** lists tracking lost and restored, dwell completions and fixations.
 - The **Mouse fallback** toggle swaps the webcam for the pointer, so you can test the pipeline without a camera.
 
+If the dev server reports `Could not resolve ./params` (or similar) from `webgazer/src/index.mjs`, the webgazer alias in `demo/vite.config.ts` is missing or was bypassed. That alias points `webgazer` at the prebuilt `webgazer/dist/webgazer.commonjs2.js`. Restart with a clean dependency cache: `pnpm --filter @gaze/core demo -- --force`.
+
 Tips for a useful test: sit about an arm's length from the screen, light your face evenly, and keep your head still during calibration. Recalibrate after moving.
 
 > **Gaze accuracy is not verified by any automated test.** The automated tests check the pipeline logic with scripted gaze. Whether the cursor lands where you look depends on your camera, lighting and calibration, and you have to check it yourself with a real webcam on this page.

@@ -52,7 +52,7 @@ Filled in by step 02. Until then, `docs/api.md` is the intended API.
 
 | Step | Status | Notes |
 |---|---|---|
-| 01 engine | blocked (tests not run) | `@gaze/core` source, demo (`pnpm --filter @gaze/core demo`), README and tests are written and committed on `feat/core`. typecheck: pass. lint: pass. build: pass. `docs/api.md` updated to the real exports. test + coverage: NOT RUN, because this sandbox cannot spawn child processes with piped stdio, which Vitest, Vite and esbuild need (see Blockers). Run `pnpm --filter @gaze/core test` on your machine to close the step. Gaze accuracy is not verified. |
+| 01 engine | passed | `@gaze/core` on `feat/core`. typecheck: pass. lint: pass. build: pass. test (run by the user in a normal terminal, because this sandbox cannot spawn piped child processes): 15 files, 131 tests pass; coverage lines 99.01%, statements 99.01%, branches 92.72%, functions 97.22%. `docs/api.md` matches the real exports. Live test page: `pnpm --filter @gaze/core demo` (webgazer is aliased to its prebuilt `dist/webgazer.commonjs2.js` in `demo/vite.config.ts`; demo start-up after that fix still needs the user to confirm). Gaze accuracy is not verified. |
 | 02 review gate | not started | |
 | 03 flight | not started | |
 | 03 find | not started | |
@@ -64,7 +64,7 @@ Filled in by step 02. Until then, `docs/api.md` is the intended API.
 - **01 engine (feat/core):** `pnpm add` (online and `--offline`) timed out; `Invoke-WebRequest https://registry.npmjs.org/webgazer` fails with "remote name could not be resolved". Without webgazer, react, vitest and @testing-library, typecheck/test/build cannot run, so the step cannot meet its Done-when checks. Also, git needs `$env:GIT_CONFIG_GLOBAL` pointed at a temp file because C:/Users/User/.gitconfig is unreadable. Branch `feat/core` exists locally; only `gaze-core/package.json` scripts were changed (uncommitted). Retry on a machine with network access.
   - Retry 2: `pnpm.ps1` is blocked by PowerShell execution policy (use `pnpm.cmd`, v10.17.0). `pnpm.cmd add webgazer` timed out after 180 s; `Invoke-WebRequest https://registry.npmjs.org/webgazer` still fails with "The remote name could not be resolved: 'registry.npmjs.org'". The sandbox has no DNS/network, so the user's working pnpm does not apply here. Run this step from the user's own terminal or a networked session.
 
-- **01 engine, test run (feat/core):** Dependencies are now installed and the registry blocker above no longer applies. A first `vitest run --coverage` worked once (67/74 passed; the 7 calibration-test failures were then fixed in the tests). After that, every Node `child_process.spawn`/`spawnSync` with piped stdio hung in this sandbox, including `spawn("cmd.exe", ["/c","exit 0"])`; `stdio: "ignore"` still worked. Vite needs esbuild (a piped child process) and rollup's `native.js` uses `spawnSync`, so `vitest` hangs before printing anything. Tried 4 times over the session, in foreground and background shells, with no change. typecheck, lint and build use only `tsc`/`eslint` in-process and pass. Next: run `pnpm --filter @gaze/core test` in a normal terminal; it must pass with at least 80% line coverage.
+- **01 engine, test run (feat/core), resolved:** the user ran the tests outside the sandbox and they pass (see Status). Original note: Dependencies are now installed and the registry blocker above no longer applies. A first `vitest run --coverage` worked once (67/74 passed; the 7 calibration-test failures were then fixed in the tests). After that, every Node `child_process.spawn`/`spawnSync` with piped stdio hung in this sandbox, including `spawn("cmd.exe", ["/c","exit 0"])`; `stdio: "ignore"` still worked. Vite needs esbuild (a piped child process) and rollup's `native.js` uses `spawnSync`, so `vitest` hangs before printing anything. Tried 4 times over the session, in foreground and background shells, with no change. typecheck, lint and build use only `tsc`/`eslint` in-process and pass. Next: run `pnpm --filter @gaze/core test` in a normal terminal; it must pass with at least 80% line coverage.
 
 ## Manual items no cloud agent can do
 
@@ -76,6 +76,7 @@ Filled in by step 02. Until then, `docs/api.md` is the intended API.
 ## Open risks
 
 - Gaze accuracy cannot be verified in cloud sessions.
+- webgazer 2.1.2's `module` entry (`src/index.mjs`) uses extensionless relative imports. Vite/esbuild cannot resolve them, and webpack 5 (Next.js) rejects them in `.mjs` files. The core demo aliases `webgazer` to `webgazer/dist/webgazer.commonjs2.js`. If an app build fails on webgazer, add the same alias in that app's `next.config` (`webpack: config => { config.resolve.alias.webgazer = 'webgazer/dist/webgazer.commonjs2.js' }`) and record it in the app's HANDOFF.md.
 - FLIGHT terrain does not render without the Cesium ion token.
 - Cloud sessions may expect a different workflow format than this Markdown plus agent JSON layout.
 
