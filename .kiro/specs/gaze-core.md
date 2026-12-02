@@ -1,7 +1,7 @@
 # Spec: Gaze Core
 
 **Package:** `@gaze/core`  
-**Location:** `packages/gaze-core/`  
+**Location:** `gaze-core/`  
 **Role:** Shared eye-tracking foundation consumed by all three applications.
 
 ---
@@ -236,7 +236,7 @@ interface GazeState {
 ## Public Package API
 
 ```typescript
-// packages/gaze-core/src/index.ts
+// gaze-core/src/index.ts
 
 export { useGaze } from "./hooks/useGaze";
 export { useCalibration } from "./hooks/useCalibration";

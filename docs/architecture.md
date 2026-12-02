@@ -5,7 +5,7 @@
 GAZE is a pnpm monorepo. Four buildable units live at the root:
 
 ```
-packages/gaze-core/   @gaze/core     Shared eye-tracking library
+gaze-core/   @gaze/core     Shared eye-tracking library
 flight/               @gaze/flight   Next.js app — FLIGHT
 find/                 @gaze/find     Next.js app — FIND
 judge/                @gaze/judge    Next.js app — JUDGE
@@ -26,7 +26,7 @@ Dependencies are one-directional. Gaze Core has no dependency on any application
 ## Gaze Core modules
 
 ```
-packages/gaze-core/src/
+gaze-core/src/
 ├── camera/        CameraManager      — webcam stream lifecycle
 ├── estimator/     GazeEstimator      — WebGazer.js integration, raw coordinates
 ├── calibration/   CalibrationManager — calibration UI, regression mapping

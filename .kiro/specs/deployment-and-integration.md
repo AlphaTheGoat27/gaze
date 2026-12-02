@@ -15,8 +15,7 @@ gaze/
 ├── flight/           # @gaze/flight  — Next.js app
 ├── find/             # @gaze/find    — Next.js app
 ├── judge/            # @gaze/judge   — Next.js app
-├── packages/
-│   └── gaze-core/    # @gaze/core    — shared TypeScript package
+├── gaze-core/        # @gaze/core    — shared TypeScript package
 ├── docs/
 ├── .kiro/
 ├── package.json      # root workspace — dev tooling only
@@ -31,7 +30,8 @@ packages:
   - "flight"
   - "find"
   - "judge"
-  - "packages/*"
+  - "landing"
+  - "gaze-core"
 ```
 
 ### Root `package.json`
@@ -63,7 +63,7 @@ packages:
 
 ## Package Configuration
 
-### `packages/gaze-core/package.json`
+### `gaze-core/package.json`
 
 ```json
 {
@@ -193,7 +193,7 @@ Each application folder contains its own `netlify.toml`:
 
 ## TypeScript Configuration
 
-### `packages/gaze-core/tsconfig.json`
+### `gaze-core/tsconfig.json`
 
 ```json
 {
@@ -222,7 +222,7 @@ Each application folder contains its own `netlify.toml`:
   "compilerOptions": {
     "strict": true,
     "paths": {
-      "@gaze/core": ["../packages/gaze-core/src/index.ts"]
+      "@gaze/core": ["../gaze-core/src/index.ts"]
     }
   }
 }
