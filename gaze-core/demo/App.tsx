@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import {
+  useCalibration,
+  useDwell,
+  useGaze,
+  useGazeControls,
+  useGazeEvents,
+  type CalibrationQuality,
+  type DwellRegion,
+} from "@gaze/core";
+
+// Design tokens from .kiro/steering/ui-and-design.md
+const C = {
+  surface: "#0f0f1a",
+  border: "#1e1e30",
+  text: "#f0f0ff",
+  muted: "#8080a0",
+  accent: "#4f6ef7",
+  danger: "#f74f4f",
+  success: "#4ff79a",
+  warning: "#f7c94f",
+} as const;
+
+const QUALITY_COLOR: Record<CalibrationQuality, string> = { poor: C.danger, acceptable: C.warning, good: C.success };
+const REGION_ID = "dwell-test";
+const REGION_SIZE = 220;
+const RING = 2 * Math.PI * 54;
+
+const panel: CSSProperties = {
+  position: "fixed",
+  zIndex: 20,
+  background: C.surface,
+  border: `1px solid ${C.border}`,
+  borderRadius: 12,
+  padding: "1rem 1.25rem",
+};
+const mono: CSSProperties = { fontFamily: "'JetBrains Mono', ui-monospace, monospace", fontSize: "0.85rem" };
+const button: CSSProperties = {
+  background: C.accent,
+  color: C.text,
+  border: "none",
+  borderRadius: 8,
+  padding: "0.6rem 1rem",
+  fontSize: "0.9rem",
+  cursor: "pointer",
+  minHeight: 48,
+};
+
+interface LogEntry {
+  id: number;
+  time: string;
+  text: string;
+}
+
+function useEventLog(): LogEntry[] {
+  const { on } = useGazeEvents();
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const nextId = useRef(0);
+  useEffect(() => {
+    const add = (text: string): void => {
+      const entry = { id: nextId.current++, time: new Date().toLocaleTimeString(), text };
+      setLog((old) => [entry, ...old].slice(0, 8));
+    };
+    const offs = [
+      on("gaze:lost", () => add("tracking lost")),
+      on("gaze:restored", () => add("tracking restored")),
+      on("gaze:dwell-complete", ({ regionId }) => add(`dwell complete: ${regionId}`)),
+      on("gaze:fixation", ({ duration }) => add(`fixation (${Math.round(duration)} ms)`)),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [on]);
+  return log;
+}
+
+function useRegion(ref: RefObject<HTMLDivElement | null>): DwellRegion[] {
+  const [region, setRegion] = useState<DwellRegion | null>(null);
+  useLayoutEffect(() => {
+    const measure = (): void => {
+      const r = ref.current?.getBoundingClientRect();
+      if (r) setRegion({ id: REGION_ID, x: r.left, y: r.top, width: r.width, height: r.height });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [ref]);
+  return region ? [region] : [];
+}
+
+export function App() {
+  const gaze = useGaze();
+  const controls = useGazeControls();
+  const calibration = useCalibration();
+  const log = useEventLog();
+  const regionRef = useRef<HTMLDivElement>(null);
+  const regions = useRegion(regionRef);
+  const { progress, completedRegionId } = useDwell(regions, { cooldown: 1000 });
+  const [completions, setCompletions] = useState(0);
+  const [calibrationError, setCalibrationError] = useState<string | null>(null);
+  const { on } = useGazeEvents();
+
+  useEffect(() => on("gaze:dwell-complete", ({ regionId }) => regionId === REGION_ID && setCompletions((n) => n + 1)), [on]);
+
+  const p = progress[REGION_ID] ?? 0;
+  const mouse = controls.inputSource === "mouse";
+  const running = gaze.cameraStatus === "active" || (mouse && gaze.fps > 0);
+
+  const calibrate = useCallback(async (): Promise<void> => {
+    setCalibrationError(null);
+    try {
+      await calibration.start();
+    } catch (err: unknown) {
+      setCalibrationError(err instanceof Error ? err.message : String(err));
+    }
+  }, [calibration]);
+
+  const cursor = gaze.gaze ? { x: gaze.gaze.x * window.innerWidth, y: gaze.gaze.y * window.innerHeight } : null;
+
+  return (
+    <>
+      <div style={{ ...panel, top: 24, left: 24, display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap", maxWidth: "calc(100vw - 48px)" }}>
+        <strong style={{ letterSpacing: "0.2em", fontWeight: 300, marginRight: "0.5rem" }}>GAZE CORE LIVE TEST</strong>
+        <button type="button" style={button} onClick={() => void controls.start()}>
+          {mouse ? "Start mouse input" : "Start camera"}
+        </button>
+        <button type="button" style={button} onClick={() => void calibrate()}>
+          {calibration.status === "complete" ? "Recalibrate" : "Calibrate"}
+        </button>
+        <button type="button" style={{ ...button, background: C.border }} onClick={() => controls.stop()}>
+          Stop
+        </button>
+        <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: 48, cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={mouse}
+            onChange={(e) => void controls.setInputSource(e.target.checked ? "mouse" : "webcam")}
+            style={{ width: 20, height: 20 }}
+          />
+          Mouse fallback
+        </label>
+      </div>
+
+      <div style={{ ...panel, ...mono, top: 120, left: 24, minWidth: 260, lineHeight: 1.7 }} aria-live="polite">
+        <div>camera: {gaze.cameraStatus}</div>
+        <div>input: {gaze.inputSource}</div>
+        <div>fps: {gaze.fps}</div>
+        <div>
+          calibration: {gaze.calibrationStatus}
+          {gaze.calibrationQuality && (
+            <span style={{ color: QUALITY_COLOR[gaze.calibrationQuality] }}> ({gaze.calibrationQuality})</span>
+          )}
+        </div>
+        <div>
+          tracking:{" "}
+          <span style={{ color: gaze.isTracking ? C.success : C.danger }}>{gaze.isTracking ? "found" : "lost"}</span>
+        </div>
+        <div>confidence: {gaze.confidence.toFixed(2)}</div>
+        <div>fixating: {gaze.isFixating ? "yes" : "no"}</div>
+        <div>gaze: {gaze.gaze ? `${gaze.gaze.x.toFixed(3)}, ${gaze.gaze.y.toFixed(3)}` : "none"}</div>
+        {(gaze.error ?? calibrationError) && <div style={{ color: C.danger, maxWidth: 260 }}>error: {gaze.error ?? calibrationError}</div>}
+        {!running && <div style={{ color: C.muted }}>Press start to begin.</div>}
+      </div>
+
+      <div style={{ ...panel, ...mono, bottom: 24, left: 24, minWidth: 260 }}>
+        <div style={{ color: C.muted, marginBottom: "0.5rem" }}>EVENTS</div>
+        {log.length === 0 && <div style={{ color: C.muted }}>none yet</div>}
+        {log.map((e) => (
+          <div key={e.id}>
+            {e.time} {e.text}
+          </div>
+        ))}
+      </div>
+
+      <div style={{ ...panel, bottom: 24, right: 24, maxWidth: 340, color: C.muted, fontSize: "0.85rem", lineHeight: 1.6 }}>
+        Look at the box in the middle for 1.5 s to complete a dwell. Accuracy depends on your camera, lighting and
+        calibration. It has not been verified automatically: check it yourself with a real webcam.
+      </div>
+
+      <div
+        ref={regionRef}
+        style={{
+          position: "fixed",
+          zIndex: 10,
+          left: "50%",
+          top: "50%",
+          width: REGION_SIZE,
+          height: REGION_SIZE,
+          marginLeft: -REGION_SIZE / 2,
+          marginTop: -REGION_SIZE / 2,
+          borderRadius: 16,
+          border: `2px solid ${completedRegionId === REGION_ID && p === 0 ? C.success : C.border}`,
+          background: C.surface,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          animation: completions > 0 ? "dwell-complete-pulse 200ms ease-out" : undefined,
+        }}
+      >
+        <svg width={128} height={128} viewBox="0 0 128 128" aria-label={`Dwell progress ${Math.round(p * 100)}%`} role="img">
+          <circle cx={64} cy={64} r={54} fill="none" stroke={C.border} strokeWidth={6} />
+          <circle
+            cx={64}
+            cy={64}
+            r={54}
+            fill="none"
+            stroke={p >= 1 ? C.success : C.accent}
+            strokeWidth={6}
+            strokeDasharray={RING}
+            strokeDashoffset={RING * (1 - p)}
+            strokeLinecap="round"
+            transform="rotate(-90 64 64)"
+          />
+          <text x={64} y={70} textAnchor="middle" fill={C.text} fontSize={20} fontFamily="monospace">
+            {Math.round(p * 100)}%
+          </text>
+        </svg>
+        <div style={{ ...mono, color: C.muted, marginTop: "0.5rem" }}>completed: {completions}</div>
+      </div>
+
+      {cursor && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            zIndex: 30,
+            left: 0,
+            top: 0,
+            width: 24,
+            height: 24,
+            marginLeft: -12,
+            marginTop: -12,
+            borderRadius: "50%",
+            background: "rgba(255,255,255,0.15)",
+            border: "2px solid rgba(255,255,255,0.6)",
+            pointerEvents: "none",
+            transition: "transform 50ms linear",
+            transform: `translate(${cursor.x}px, ${cursor.y}px)`,
+          }}
+        />
+      )}
+    </>
+  );
+}

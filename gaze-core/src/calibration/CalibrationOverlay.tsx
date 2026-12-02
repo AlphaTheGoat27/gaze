@@ -1,0 +1,103 @@
+﻿import type { CSSProperties } from "react";
+import type { CalibrationUiState } from "./calibration-manager";
+
+export interface CalibrationOverlayProps {
+  state: CalibrationUiState;
+  onRecalibrate: () => void;
+  onClose: () => void;
+}
+
+const QUALITY_COLOR = { poor: "#f74f4f", acceptable: "#f7c94f", good: "#4ff79a" } as const;
+
+const KEYFRAMES = `@keyframes gaze-calibration-pulse{0%{transform:translate(-50%,-50%) scale(1);opacity:.8}100%{transform:translate(-50%,-50%) scale(2.6);opacity:0}}`;
+
+const backdrop: CSSProperties = {
+  position: "fixed",
+  inset: 0,
+  zIndex: 50,
+  background: "rgba(0,0,0,0.9)",
+  color: "#f0f0ff",
+  fontFamily: "Inter, system-ui, sans-serif",
+};
+
+const button: CSSProperties = {
+  background: "#4f6ef7",
+  color: "#f0f0ff",
+  border: "none",
+  borderRadius: 8,
+  padding: "0.75rem 1.5rem",
+  fontSize: "1rem",
+  cursor: "pointer",
+  margin: "0 0.5rem",
+};
+
+/** Full-screen calibration UI. Owned by @gaze/core; rendered by GazeProvider. */
+export function CalibrationOverlay({ state, onRecalibrate, onClose }: CalibrationOverlayProps) {
+  const { status, point, result } = state;
+  const showResult = status === "complete" && result !== null;
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Gaze calibration" style={backdrop}>
+      <style>{KEYFRAMES}</style>
+      <p style={{ position: "absolute", top: "2rem", width: "100%", textAlign: "center", fontSize: "1.25rem", letterSpacing: "0.1em", margin: 0 }}>
+        Look at each dot as it appears
+      </p>
+      {status === "running" && point && (
+        <>
+          <p style={{ position: "absolute", top: "4rem", width: "100%", textAlign: "center", color: "#8080a0", margin: 0 }}>
+            Point {state.pointIndex + 1} of {state.totalPoints}
+          </p>
+          <div data-testid="calibration-dot" style={{ position: "absolute", left: `${point.x * 100}%`, top: `${point.y * 100}%` }}>
+            <div
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                width: 16,
+                height: 16,
+                borderRadius: "50%",
+                background: "#fff",
+                transform: "translate(-50%,-50%)",
+              }}
+            />
+            <div
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                width: 16,
+                height: 16,
+                borderRadius: "50%",
+                border: "2px solid #fff",
+                animation: "gaze-calibration-pulse 1s ease-out infinite",
+              }}
+            />
+          </div>
+        </>
+      )}
+      {status === "failed" && (
+        <div style={{ position: "absolute", top: "40%", width: "100%", textAlign: "center" }}>
+          <p style={{ color: QUALITY_COLOR.poor }}>Calibration failed. Check that the camera can see your face and try again.</p>
+          <button type="button" style={button} onClick={onRecalibrate}>
+            Recalibrate
+          </button>
+          <button type="button" style={{ ...button, background: "#1e1e30" }} onClick={onClose}>
+            Close
+          </button>
+        </div>
+      )}
+      {showResult && (
+        <div style={{ position: "absolute", top: "40%", width: "100%", textAlign: "center" }}>
+          <p data-testid="calibration-quality" style={{ color: QUALITY_COLOR[result.quality], fontSize: "1.5rem", margin: "0 0 1.5rem" }}>
+            Calibration quality: {result.quality}
+          </p>
+          <button type="button" style={button} onClick={onRecalibrate}>
+            Recalibrate
+          </button>
+          <button type="button" style={{ ...button, background: "#1e1e30" }} onClick={onClose}>
+            Continue
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
