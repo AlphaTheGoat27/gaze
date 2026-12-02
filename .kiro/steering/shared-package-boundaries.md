@@ -30,7 +30,7 @@ If it touches the webcam, landmarks, gaze coordinates, calibration, smoothing, d
 - Application UI components.
 - Application routing.
 
-If you find yourself writing application-specific logic inside `packages/gaze-core/`, stop. That code belongs in the application's `hooks/` or domain folder.
+If you find yourself writing application-specific logic inside `gaze-core/`, stop. That code belongs in the application's `hooks/` or domain folder.
 
 ## Extending Gaze Core
 

@@ -5,7 +5,7 @@
 GAZE is a pnpm workspace. The root contains four buildable units:
 
 ```
-packages/gaze-core/   → @gaze/core    (shared package)
+gaze-core/   → @gaze/core    (shared package)
 flight/               → @gaze/flight  (Next.js app)
 find/                 → @gaze/find    (Next.js app)
 judge/                → @gaze/judge   (Next.js app)

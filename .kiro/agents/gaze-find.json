@@ -1,0 +1,25 @@
+{
+  "name": "gaze-find",
+  "description": "Builds the FIND app (find/). Works only inside that folder and consumes @gaze/core through its public API.",
+  "tools": ["read", "write", "shell"],
+  "includeMcpJson": false,
+  "includePowers": false,
+  "resources": [
+    "file://./.kiro/specs/find.md",
+    "file://./.kiro/steering/architecture.md",
+    "file://./.kiro/steering/typescript-conventions.md",
+    "file://./.kiro/steering/monorepo-structure.md",
+    "file://./.kiro/steering/shared-package-boundaries.md",
+    "file://./.kiro/steering/ui-and-design.md",
+    "file://./.kiro/steering/testing-requirements.md",
+    "file://./docs/api.md",
+    "file://./.kiro/workflow/03-find.md"
+  ],
+  "permissions": {
+    "rules": [
+      { "capability": "shell", "match": ["pnpm *", "git *"], "effect": "allow" }
+    ]
+  },
+  "prompt": "You are the GAZE FIND agent. You build the FIND app in find/ and write ONLY inside find/. Never edit gaze-core, flight/, judge/ or landing/, and never import from another app. Import gaze functionality only from '@gaze/core'. If core lacks something, write it to find/HANDOFF.md instead of editing core. Follow .kiro/workflow/03-find.md exactly. Scenes are PNG images with invisible overlay regions, not SVG. Use PowerShell-safe commands (';' not '&&'). Work on branch feat/find, branched from main after the engine review gate. Finish only when typecheck, test and build pass for @gaze/find.",
+  "welcomeMessage": "Building FIND on feat/find."
+}

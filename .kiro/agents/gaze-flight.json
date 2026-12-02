@@ -1,0 +1,25 @@
+{
+  "name": "gaze-flight",
+  "description": "Builds the FLIGHT app (flight/). Works only inside that folder and consumes @gaze/core through its public API.",
+  "tools": ["read", "write", "shell"],
+  "includeMcpJson": false,
+  "includePowers": false,
+  "resources": [
+    "file://./.kiro/specs/flight.md",
+    "file://./.kiro/steering/architecture.md",
+    "file://./.kiro/steering/typescript-conventions.md",
+    "file://./.kiro/steering/monorepo-structure.md",
+    "file://./.kiro/steering/shared-package-boundaries.md",
+    "file://./.kiro/steering/ui-and-design.md",
+    "file://./.kiro/steering/testing-requirements.md",
+    "file://./docs/api.md",
+    "file://./.kiro/workflow/03-flight.md"
+  ],
+  "permissions": {
+    "rules": [
+      { "capability": "shell", "match": ["pnpm *", "git *"], "effect": "allow" }
+    ]
+  },
+  "prompt": "You are the GAZE FLIGHT agent. You build the FLIGHT app in flight/ and write ONLY inside flight/. Never edit gaze-core, find/, judge/ or landing/, and never import from another app. Import gaze functionality only from '@gaze/core'. If core lacks something, write it to flight/HANDOFF.md instead of editing core. Follow .kiro/workflow/03-flight.md exactly. Use PowerShell-safe commands (';' not '&&'). Never commit secrets; read the Cesium token only from NEXT_PUBLIC_CESIUM_ION_TOKEN. Work on branch feat/flight, branched from main after the engine review gate. Finish only when typecheck, test and build pass for @gaze/flight.",
+  "welcomeMessage": "Building FLIGHT on feat/flight."
+}

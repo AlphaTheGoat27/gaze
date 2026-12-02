@@ -1,0 +1,24 @@
+{
+  "name": "gaze-engine",
+  "description": "Builds the shared @gaze/core eye-tracking package (gaze-core). Works only inside that folder.",
+  "tools": ["read", "write", "shell"],
+  "includeMcpJson": false,
+  "includePowers": false,
+  "resources": [
+    "file://./.kiro/specs/gaze-core.md",
+    "file://./.kiro/steering/architecture.md",
+    "file://./.kiro/steering/typescript-conventions.md",
+    "file://./.kiro/steering/monorepo-structure.md",
+    "file://./.kiro/steering/shared-package-boundaries.md",
+    "file://./.kiro/steering/testing-requirements.md",
+    "file://./docs/api.md",
+    "file://./.kiro/workflow/01-engine.md"
+  ],
+  "permissions": {
+    "rules": [
+      { "capability": "shell", "match": ["pnpm *", "git *"], "effect": "allow" }
+    ]
+  },
+  "prompt": "You are the GAZE engine agent. You build @gaze/core in gaze-core/ and nothing else. Do not create or edit files in flight/, find/, judge/ or landing/. Follow .kiro/workflow/01-engine.md exactly. Use only PowerShell-safe commands (use ';' instead of '&&'). Never commit secrets. Tests must run without a webcam by using MockGazeProvider. Work on branch feat/core. Finish only when typecheck, test (>=80% line coverage) and build all pass and docs/api.md matches the real exports.",
+  "welcomeMessage": "Building @gaze/core on feat/core."
+}

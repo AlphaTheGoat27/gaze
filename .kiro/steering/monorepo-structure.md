@@ -4,7 +4,7 @@
 
 | Folder | Package name | Type |
 |---|---|---|
-| `packages/gaze-core/` | `@gaze/core` | Shared library |
+| `gaze-core/` | `@gaze/core` | Shared library |
 | `flight/` | `@gaze/flight` | Next.js application |
 | `find/` | `@gaze/find` | Next.js application |
 | `judge/` | `@gaze/judge` | Next.js application |
@@ -27,8 +27,8 @@ Do not install the same runtime dependency in multiple applications. If two apps
 
 | What | Where |
 |---|---|
-| Eye-tracking logic | `packages/gaze-core/src/` |
-| React hooks for gaze | `packages/gaze-core/src/hooks/` |
+| Eye-tracking logic | `gaze-core/src/` |
+| React hooks for gaze | `gaze-core/src/hooks/` |
 | App game/scene/scenario data | `<app>/game/`, `<app>/scenes/`, `<app>/scenarios/` |
 | App React components | `<app>/components/` |
 | App hooks | `<app>/hooks/` |
@@ -37,7 +37,7 @@ Do not install the same runtime dependency in multiple applications. If two apps
 | Shared documentation | `docs/` |
 | Kiro configuration | `.kiro/` (repo root, committed) |
 
-Nothing in `packages/gaze-core/` may reference a path in `flight/`, `find/`, or `judge/`.
+Nothing in `gaze-core/` may reference a path in `flight/`, `find/`, or `judge/`.
 
 ## `pnpm-workspace.yaml`
 
@@ -46,10 +46,11 @@ packages:
   - "flight"
   - "find"
   - "judge"
-  - "packages/*"
+  - "landing"
+  - "gaze-core"
 ```
 
-Do not add entries outside these four groups without updating this steering document.
+Do not add entries outside these workspace groups without updating this steering document.
 
 ## Lock file
 

@@ -3,8 +3,8 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
-      "@gaze/core": ["../packages/gaze-core/src/index.ts"],
-      "@gaze/core/test-utils": ["../packages/gaze-core/src/test-utils/index.ts"]
+      "@gaze/core": ["../gaze-core/src/index.ts"],
+      "@gaze/core/test-utils": ["../gaze-core/src/test-utils/index.ts"]
     }
   }
 }

@@ -3,4 +3,4 @@ packages:
   - "find"
   - "judge"
   - "landing"
-  - "packages/*"
+  - "gaze-core"

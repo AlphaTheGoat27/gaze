@@ -1,38 +1,92 @@
 # Gaze Core API Reference
 
 **Package:** `@gaze/core`  
-**Version:** 0.1.0
+**Version:** 0.1.0  
+**Source of truth:** `gaze-core/src/index.ts` (main entry) and `gaze-core/src/test-utils/index.ts` (`@gaze/core/test-utils`).
 
-All imports go through the package entry point:
+All imports go through the package entry points:
 
 ```typescript
-import { useGaze, GazeProvider, ... } from "@gaze/core";
+import { useGaze, GazeProvider } from "@gaze/core";
+import { MockGazeProvider, emitGazeScript } from "@gaze/core/test-utils"; // tests only
 ```
+
+Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
+
+> **Changes from the first draft of this document (step 01).** The implementation adds to the draft API and does not remove anything from it:
+> - `GazeProvider` takes `autoStart`, `initialInputSource`, `calibrationOverlay` and `runtimeOptions` in addition to `config`.
+> - `GazeState` adds `dwellProgress`, `fps`, `inputSource` and `error`.
+> - `GazeProcessorConfig` adds `trackingTimeout` (default 500 ms) and `minConfidence` (default 0.1).
+> - `CalibrationResult` adds an optional `score`.
+> - New exports: `useGazeControls` (start/stop the camera, switch to the mouse fallback), `GazeDebugOverlay`, `CalibrationOverlay`, `CalibrationFailedError`, `DEFAULT_GAZE_CONFIG`, and the types `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeEventHandler`, `DwellOptions`, `DwellState`, `CalibrationUiState`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`.
+> - `@gaze/core/test-utils` adds `MockGazeEstimator`. `MockGazeProvider` takes optional `config` and `intervalMs`. `emitGazeScript` takes an optional target estimator. `MockGazeScript` adds optional `confidence`.
+
+> **Head-movement compensation (additions only).** `useGazeControls()` gains `headCompensation`, `setHeadCompensation` and `recenter`. New exports: `useHeadPose`, `DEFAULT_HEAD_COMPENSATION`, `DEFAULT_HEAD_GAINS`, and the types `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult`. `RawGazePoint` gains an optional `pose`. `CalibrationOverlayProps` gains an optional `headMovementHint`. `MockGazeScript` gains an optional `pose`. Nothing was removed or renamed.
+
+> **Stability and blink hold (additions).** `GazeProcessorConfig` gains `minCutoff`, `beta`, `dCutoff`, `medianWindow` and `holdConfidence`. `GazeState` gains `rawGaze`, `eyesClosed` and `eyeOpenness`. `useGazeControls()` gains `blinkHold`, `setBlinkHold`, `config` and `configure`. `RawGazePoint` and `MockGazeScript` gain an optional `eyeOpenness`. `GazeProvider` `runtimeOptions` accepts `blinkHold`. New exports: `DEFAULT_BLINK_HOLD` and the type `BlinkHoldConfig`.
+
+> **One smoothing mode, user tuning (breaking, before the API freeze).** After real-webcam testing, adaptive smoothing (median spike filter plus One Euro filter) is the only smoothing. Removed: `GazeProcessorConfig.smoothingAlpha` (the fixed-alpha EMA had no remaining use), `stability`, `lockRadius`, `lockReleaseRadius`, `lockDuration` and `lockReleaseSamples`, `GazeState.isLocked`, and the type `GazeStabilityMode`. No application used any of them. Smoothing values passed to `config` or `configure` are now clamped to `GAZE_CONFIG_LIMITS`. New exports: `GazeTuningPanel`, `useGazeTuning`, `DEFAULT_GAZE_TUNING`, `GAZE_TUNING_STORAGE_KEY`, `GAZE_TUNING_SLIDER_RANGES`, the slider mapping functions, `sanitizeGazeTuning`, `loadGazeTuning`, `saveGazeTuning`, `clearGazeTuning`, `sanitizeGazeConfig`, `GAZE_CONFIG_LIMITS` and the types `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`. `@gaze/core/test-utils` adds `FAST_SMOOTHING_CONFIG`.
+
+---
+
+## Exports at a glance
+
+| Export | Kind | Purpose |
+|---|---|---|
+| `GazeProvider` | component | Creates the gaze runtime and renders the calibration overlay |
+| `useGaze` | hook | Current `GazeState` |
+| `useCalibration` | hook | Start or reset calibration |
+| `useDwell` | hook | Register dwell regions, read their progress |
+| `useGazeEvents` | hook | Subscribe to `GazeEvent`s |
+| `useGazeControls` | hook | Start or stop tracking, switch webcam or mouse input, turn head compensation on or off, recenter |
+| `useHeadPose` | hook | Live head pose, its change since calibration and the correction being applied |
+| `useGazeTuning` | hook | Read and change the user tuning (steadiness, catch-up speed, blink hold, head compensation) with localStorage persistence |
+| `GazeTuningPanel` | component | Collapsible side panel for the user tuning, plain-language labels |
+| `GazeDebugOverlay` | component | Developer overlay: cursor, status, dwell readout |
+| `CalibrationOverlay` | component | The calibration UI (`GazeProvider` already renders it) |
+| `CalibrationFailedError` | class | Rejection type of `useCalibration().start()` |
+| `DEFAULT_GAZE_CONFIG` | const | Default `GazeProcessorConfig` |
+| `DEFAULT_HEAD_COMPENSATION` | const | Default `HeadCompensationConfig` |
+| `DEFAULT_HEAD_GAINS` | const | Default pose-to-gaze gains, used until calibration learns its own |
+| `DEFAULT_BLINK_HOLD` | const | Default `BlinkHoldConfig` |
+| `DEFAULT_GAZE_TUNING` | const | Default `GazeTuningSettings` (the adaptive defaults) |
+| `GAZE_TUNING_STORAGE_KEY` | const | `"gaze:tuning"`, the localStorage key |
+| `GAZE_TUNING_SLIDER_RANGES` | const | Value range covered by each tuning slider |
+| `minCutoffFromSteadiness`, `steadinessFromMinCutoff`, `betaFromCatchUp`, `catchUpFromBeta`, `dCutoffFromMovementDetection`, `movementDetectionFromDCutoff` | functions | Slider position (0 to 100) to value and back |
+| `sanitizeGazeTuning`, `loadGazeTuning`, `saveGazeTuning`, `clearGazeTuning` | functions | Validate and persist tuning settings |
+| `sanitizeGazeConfig`, `GAZE_CONFIG_LIMITS` | function, const | Clamp smoothing values into their valid ranges |
+| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `BlinkHoldConfig`, `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
 
 ---
 
 ## `<GazeProvider>`
 
-Wraps your application and initializes all Gaze Core modules. Must be an ancestor of any component that calls `useGaze`, `useCalibration`, or `useDwell`.
+Wraps your application and creates the camera, estimator, calibration, processor, fixation, dwell and event modules. It must be an ancestor of any component that calls a gaze hook. Using a hook outside it throws `Gaze hooks must be used inside <GazeProvider>`.
 
 ```typescript
 interface GazeProviderProps {
   config?: Partial<GazeProcessorConfig>;
+  /** Start camera and tracking on mount. Default false: call useGazeControls().start() from a user action. */
+  autoStart?: boolean;
+  /** "mouse" starts in the no-camera fallback. Default "webcam". */
+  initialInputSource?: "webcam" | "mouse";
+  /** Show the calibration overlay while calibration runs. Default true. */
+  calibrationOverlay?: boolean;
+  /** Advanced: override runtime wiring (custom estimators, tests). Apps normally leave this unset. */
+  runtimeOptions?: Omit<GazeRuntimeOptions, "config" | "inputSource">;
   children: React.ReactNode;
 }
 ```
 
+The camera is not requested on mount unless `autoStart` is true, because browsers expect a user gesture before a permission prompt.
+
 **Usage:**
 ```tsx
-// flight/src/app/layout.tsx
+"use client";
 import { GazeProvider } from "@gaze/core";
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <GazeProvider>
-      {children}
-    </GazeProvider>
-  );
+export function Providers({ children }: { children: React.ReactNode }) {
+  return <GazeProvider config={{ dwellDuration: 700 }}>{children}</GazeProvider>;
 }
 ```
 
@@ -40,7 +94,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 ## `useGaze()`
 
-Returns the current gaze state and tracking status.
+Returns the current gaze state. Re-renders on every update.
 
 ```typescript
 function useGaze(): GazeState;
@@ -49,20 +103,124 @@ interface GazeState {
   cameraStatus: CameraStatus;
   calibrationStatus: CalibrationStatus;
   calibrationQuality: CalibrationQuality | null;
-  gaze: { x: number; y: number } | null;  // null when tracking is lost
-  confidence: number;                      // 0–1
+  gaze: { x: number; y: number } | null; // normalized 0-1, null when tracking is lost
+  confidence: number;                    // 0-1
   isFixating: boolean;
+  rawGaze: { x: number; y: number } | null; // calibrated, head-compensated gaze before smoothing (debug views)
+  eyesClosed: boolean;                   // eyes closed for at least blinkHold.minClosedMs, face still visible
+  eyeOpenness: number | null;            // latest eye aspect ratio, null without a face mesh (mouse, mock)
+  dwellProgress: Record<string, number>; // regionId -> 0-1
   isTracking: boolean;
+  fps: number;                           // raw samples in the last second
+  inputSource: GazeInputSource;          // "webcam" | "mouse"
+  error: string | null;                  // last start-up error, e.g. "Camera permission was denied"
 }
 ```
 
-**`gaze.x` and `gaze.y`** are normalized 0–1 relative to the viewport (0,0 = top-left, 1,1 = bottom-right).
+`gaze.x` and `gaze.y` are normalized 0 to 1 relative to the viewport (0,0 is top-left, 1,1 is bottom-right).
+
+---
+
+## `useGazeControls()`
+
+Starts and stops tracking and switches between the webcam and the mouse fallback.
+
+```typescript
+function useGazeControls(): GazeControls;
+
+interface GazeControls {
+  inputSource: GazeInputSource;
+  error: string | null;
+  /** Starts camera + estimator (or the mouse fallback). Never throws; check `error` and cameraStatus. */
+  start(): Promise<void>;
+  stop(): void;
+  /** Stops, switches, resets calibration, and restarts if tracking was running. */
+  setInputSource(source: GazeInputSource): Promise<void>;
+  /** Whether head-movement compensation is on (default true). */
+  headCompensation: boolean;
+  setHeadCompensation(enabled: boolean): void;
+  /**
+   * One-point drift correction. Show a dot at `target` (default screen centre, 0.5 / 0.5), call this, and
+   * the user looks at the dot. Rejects when tracking is not running or too few samples arrive.
+   */
+  recenter(target?: GazePoint, options?: RecenterOptions): Promise<RecenterResult>;
+  /** Whether blink hold is on (default true). */
+  blinkHold: boolean;
+  setBlinkHold(enabled: boolean): void;
+  /** Current processor settings, including the smoothing tuning values. */
+  config: GazeProcessorConfig;
+  /** Change processor settings while running, e.g. configure({ minCutoff: 0.6 }). Smoothing values are clamped. */
+  configure(config: Partial<GazeProcessorConfig>): void;
+}
+
+interface RecenterOptions {
+  settleMs?: number;   // ms to find the target before samples count, default 600
+  sampleMs?: number;   // ms of sampling, default 1000
+  minSamples?: number; // fewer than this rejects, default 5
+}
+
+interface RecenterResult {
+  offset: GazePoint;   // offset now added to gaze: target minus the mean calibrated gaze, normalized
+  samples: number;
+}
+```
+
+In mouse mode the pointer position stands in for gaze, and the whole pipeline (smoothing, fixation, dwell, events) runs unchanged. Every app uses this for its mouse fallback. In mouse mode `recenter()` resolves at once with a zero offset.
+
+---
+
+## `useHeadPose()`
+
+WebGazer reads only the eyes, so a head move after calibration moves the pointer. `@gaze/core` reads the head pose from the face landmarks, subtracts the estimated effect of the move, and lowers confidence when the head is too far from where it was at calibration. It is on by default and needs no code in an app. `useHeadPose()` exposes its state for debug panels and re-renders every frame.
+
+```typescript
+function useHeadPose(): HeadStatus;
+
+interface HeadStatus {
+  enabled: boolean;
+  calibrated: boolean;             // a reference pose exists
+  pose: HeadPose | null;           // smoothed current pose, null without a webcam face
+  reference: HeadPose | null;      // mean pose during calibration, or at the last recenter
+  delta: HeadPoseDelta | null;     // change from the reference
+  correction: GazePoint;           // shift added to gaze this frame (pose part plus recenter offset)
+  bias: GazePoint;                 // offset from the last recenter
+  learned: { x: boolean; y: boolean }; // gains learned in calibration (false = defaults)
+  confidenceFactor: number;        // 1 near the reference pose, 0 at the limits
+}
+
+interface HeadPose {
+  x: number; y: number;  // eye midpoint as a fraction of the camera frame
+  scale: number;         // eye-corner distance as a fraction of frame width (grows when closer)
+  yaw: number; pitch: number; roll: number; // radians, approximate
+}
+
+interface HeadPoseDelta {
+  dx: number; dy: number;  // shift in inter-eye distances
+  dScale: number;          // ln(scale / reference scale)
+  dYaw: number; dPitch: number; dRoll: number;
+}
+
+/** Pass partial values through GazeProvider runtimeOptions={{ headCompensation: { ... } }}. */
+interface HeadCompensationConfig {
+  enabled: boolean;         // default true
+  poseSmoothing: number;    // EMA alpha on the pose, default 0.4
+  maxCorrection: number;    // largest pose correction per axis, default 0.3
+  hardLimits: { translation: number; scale: number; rotation: number }; // default 2 eye widths, 0.35 (ln), 0.6 rad
+  softFraction: number;     // confidence starts falling at this fraction of a limit, default 0.5
+  defaultGains: HeadGains;  // used where calibration saw too little head movement
+  minImprovement: number;   // a fitted axis must cut error by this fraction, default 0.1
+}
+
+interface HeadGains { x: readonly number[]; y: readonly number[] } // six gains: dx, dy, dScale, dYaw, dPitch, dRoll
+```
+
+Behaviour: past the hard limits the confidence factor is 0, samples are dropped, and `gaze:lost` fires after `trackingTimeout`, so an app that freezes on loss (FLIGHT) freezes. Mouse input and the mock provider give no pose, so compensation does nothing there. Landmarks and pose stay in the browser and are never stored or sent. The automated tests check the math with scripted poses only. Whether the pointer stays on target when a real head moves has to be checked with a real webcam (see `gaze-core/README.md`, section Head movement).
 
 ---
 
 ## `useCalibration()`
 
-Controls the calibration flow.
+Controls the 9-point (3x3) calibration flow.
 
 ```typescript
 function useCalibration(): CalibrationControls;
@@ -70,6 +228,7 @@ function useCalibration(): CalibrationControls;
 interface CalibrationControls {
   status: CalibrationStatus;
   quality: CalibrationQuality | null;
+  /** Opens the calibration overlay and resolves when all points are done. Rejects with CalibrationFailedError. */
   start(): Promise<CalibrationResult>;
   reset(): void;
 }
@@ -80,28 +239,29 @@ type CalibrationQuality = "poor" | "acceptable" | "good";
 interface CalibrationResult {
   quality: CalibrationQuality;
   timestamp: number;
+  /** Lower is better: mean fit error plus mean sample spread, in normalized units. */
+  score?: number;
 }
 ```
+
+`start()` starts the camera if needed. Each point settles for 500 ms, then samples for 1 500 ms. A poor fit is reported but not applied. In mouse mode `start()` resolves with `"good"` right away and shows no overlay. `reset()` cancels a running calibration, and its `start()` promise rejects with `CalibrationFailedError("Calibration cancelled")`.
 
 ---
 
 ## `useDwell(regions, options?)`
 
-Registers interaction regions and returns dwell progress.
+Registers interaction regions and returns their dwell progress.
 
 ```typescript
-function useDwell(
-  regions: DwellRegion[],
-  options?: DwellOptions
-): DwellState;
+function useDwell(regions: DwellRegion[], options?: DwellOptions): DwellState;
 
 interface DwellRegion {
   id: string;
-  x: number;        // pixels from left
-  y: number;        // pixels from top
+  x: number;        // pixels from the viewport's left edge
+  y: number;        // pixels from the viewport's top edge
   width: number;
   height: number;
-  dwellDuration?: number;  // ms, overrides global default
+  dwellDuration?: number;  // ms, overrides config.dwellDuration
 }
 
 interface DwellOptions {
@@ -109,52 +269,43 @@ interface DwellOptions {
 }
 
 interface DwellState {
-  progress: Record<string, number>;   // regionId → 0–1
-  activeRegionId: string | null;
+  progress: Record<string, number>;   // regionId -> 0-1
+  activeRegionId: string | null;      // region currently filling
   completedRegionId: string | null;   // most recently completed region
 }
 ```
 
+Behaviour: progress resets when gaze leaves a region. A completed region does not fire again until gaze leaves and re-enters and the cooldown has passed. When regions overlap, the smallest one wins. Progress pauses while tracking is lost.
+
 **Usage in FIND:**
 ```typescript
-const { progress, completedRegionId } = useDwell(sceneObjects.map(obj => ({
-  id: obj.id,
-  ...obj.region,
-  dwellDuration: 700,
-})));
+const { progress, completedRegionId } = useDwell(sceneObjects.map((obj) => ({ id: obj.id, ...obj.region, dwellDuration: 700 })));
 ```
 
 **Usage in JUDGE:**
 ```typescript
-const { progress, completedRegionId } = useDwell(dangerObjects.map(obj => ({
-  id: obj.id,
-  ...obj.region,
-  dwellDuration: 2000,
-})));
+const { progress, completedRegionId } = useDwell(dangerObjects.map((obj) => ({ id: obj.id, ...obj.region, dwellDuration: 2000 })));
 ```
 
 ---
 
 ## `useGazeEvents()`
 
-Subscribes to raw gaze events.
+Subscribes to gaze events. `on` returns an unsubscribe function.
 
 ```typescript
-function useGazeEvents(): {
+function useGazeEvents(): GazeEventSubscriber;
+
+interface GazeEventSubscriber {
   on: <E extends GazeEvent>(event: E, handler: GazeEventHandler<E>) => () => void;
-};
+}
 ```
 
 **Usage in FLIGHT:**
 ```typescript
 const { on } = useGazeEvents();
 
-useEffect(() => {
-  const off = on("gaze:move", ({ x, y }) => {
-    flightController.updateGazeInput(x, y);
-  });
-  return off;
-}, []);
+useEffect(() => on("gaze:move", ({ x, y }) => flightController.updateGazeInput(x, y)), [on]);
 ```
 
 ---
@@ -163,69 +314,239 @@ useEffect(() => {
 
 ```typescript
 type GazeEvent =
-  | "gaze:move"            // payload: { x, y, confidence }
-  | "gaze:fixation"        // payload: { x, y, duration }
+  | "gaze:move"            // payload: { x, y, confidence }   smoothed, normalized; not emitted for held samples (blink, low confidence)
+  | "gaze:fixation"        // payload: { x, y, duration }     normalized, ms
   | "gaze:dwell-start"     // payload: { regionId }
-  | "gaze:dwell-progress"  // payload: { regionId, progress: 0–1 }
+  | "gaze:dwell-progress"  // payload: { regionId, progress } 0-1
   | "gaze:dwell-complete"  // payload: { regionId }
-  | "gaze:lost"            // payload: { timestamp }
+  | "gaze:lost"            // payload: { timestamp }  within trackingTimeout (500 ms) of the last valid sample, or at once on camera disconnect
   | "gaze:restored";       // payload: { timestamp }
+
+type GazeEventPayload<E extends GazeEvent>; // payload type for event E
+type GazeEventHandler<E extends GazeEvent> = (payload: GazeEventPayload<E>) => void;
 ```
 
 ---
 
 ## `GazeProcessorConfig`
 
-Passed to `<GazeProvider config={...}>` to override defaults.
+Passed to `<GazeProvider config={...}>` to override defaults. `DEFAULT_GAZE_CONFIG` holds the defaults.
 
 ```typescript
 interface GazeProcessorConfig {
-  smoothingAlpha: number;    // EMA alpha, default 0.3 (lower = smoother, more lag)
-  fixationRadius: number;    // pixels, default 40
+  minCutoff: number;         // Hz, One Euro cutoff while gaze is still, default 0.4 (lower = steadier, slower on small moves). Clamped to 0.05..3
+  beta: number;              // One Euro cutoff gain per viewport height per second, default 1.5 (higher = quicker catch-up). Clamped to 0..20
+  dCutoff: number;           // Hz, cutoff of the speed estimate, default 1. Clamped to 0.1..5
+  medianWindow: number;      // samples in the spike-rejecting median, default 5 (1 = off). Rounded, clamped to 1..15
+  holdConfidence: number;    // samples under this (but over minConfidence) hold the position, default 0.2. Clamped to 0..1
+  fixationRadius: number;    // pixels, default 40 (a started fixation ends at 1.5x this)
   fixationDuration: number;  // ms, default 150
   dwellDuration: number;     // ms, default 700
+  trackingTimeout: number;   // ms without a valid sample before gaze:lost, default 500
+  minConfidence: number;     // samples below this confidence are ignored, default 0.1
+}
+
+const GAZE_CONFIG_LIMITS: { minCutoff, beta, dCutoff, medianWindow, holdConfidence }; // each { min, max }
+function sanitizeGazeConfig(config: GazeProcessorConfig): GazeProcessorConfig; // clamps; NaN/Infinity -> default
+```
+
+**Smoothing.** There is one smoothing behaviour. Each sample goes through a 5-sample rolling median that drops single-frame spikes, then a One Euro filter. The filter smooths heavily while gaze is slow and lightly while it moves fast, so the pointer is steady on one spot and still follows a jump within about 200 ms at the defaults. x is scaled by the aspect ratio, so the speed term is the same in every direction. `holdConfidence` samples do not refresh the loss timer, so a stream of only doubtful samples still ends in `gaze:lost`. Change values at runtime with `useGazeControls().configure({ minCutoff })` or, for end users, `GazeTuningPanel`. The engine clamps every smoothing value with `sanitizeGazeConfig`, both at construction and in `configure`. The defaults were chosen against scripted noise and then confirmed as comfortable by one user on one webcam. They are not verified across hardware.
+
+---
+
+## User tuning: `GazeTuningPanel` and `useGazeTuning()`
+
+A collapsible side panel that lets each user adjust how the pointer feels. Changes apply live, with no recalibration. They are saved in `localStorage` under `"gaze:tuning"` and restored when the page loads. Only the five numbers and booleans in `GazeTuningSettings` are stored, never camera data. Render it anywhere inside `GazeProvider`. It sits at z-index 40: above the gaze cursor (30), below the calibration overlay (50). Every control is a native `<input>` with a `<label>`, so it works with the keyboard (Tab, arrow keys, Home and End) and screen readers. Every target is at least 48 px (3rem) tall.
+
+| Panel label | Setting | Slider direction | Helper text (shortened) |
+|---|---|---|---|
+| Steadiness | `minCutoff` (Hz) | left "More responsive", right "More steady". Inverted: right = lower Hz | Higher holds the pointer still on one spot, but reacts a little slower to small movements |
+| Catch-up speed | `beta` | left "Smoother", right "Quicker" | How quickly the pointer catches up when you look somewhere new |
+| Hold pointer when eyes close | `blinkHold` | checkbox | Keeps the pointer where you last looked during a blink |
+| Follow head movement | `headCompensation` | checkbox | Corrects for small head movements after calibration |
+| Advanced > Movement detection | `dCutoff` (Hz) | left "Calmer", right "Quicker" | How fast the pointer notices that you started or stopped moving |
+
+Each slider runs 0 to 100 and shows its position next to the label. The technical name and value (for example `minCutoff 0.40 Hz`) appear as small secondary text and as the slider tooltip. The scales are logarithmic and centred on the defaults, so every slider starts at 50:
+
+| Slider | Position 0 | Position 50 (default) | Position 100 |
+|---|---|---|---|
+| Steadiness | `minCutoff` 1.6 Hz | 0.4 Hz | 0.1 Hz |
+| Catch-up speed | `beta` 0.15 | 1.5 | 15 |
+| Movement detection | `dCutoff` 0.2 Hz | 1 Hz | 5 Hz |
+
+"Reset to defaults" restores `DEFAULT_GAZE_TUNING` and deletes the saved copy. It is disabled while everything is already at the defaults.
+
+```typescript
+interface GazeTuningPanelProps {
+  defaultOpen?: boolean;                   // default false
+  open?: boolean;                          // controlled open state
+  onOpenChange?: (open: boolean) => void;
+  side?: "left" | "right";                 // default "right"
+  persist?: boolean;                       // default true
+  storage?: GazeTuningStorage | null;      // default window.localStorage; null = do not save
+}
+function GazeTuningPanel(props: GazeTuningPanelProps): JSX.Element;
+
+interface GazeTuningSettings {
+  minCutoff: number;        // Hz
+  beta: number;
+  dCutoff: number;          // Hz
+  blinkHold: boolean;
+  headCompensation: boolean;
+}
+const DEFAULT_GAZE_TUNING: Readonly<GazeTuningSettings>; // { minCutoff: 0.4, beta: 1.5, dCutoff: 1, blinkHold: true, headCompensation: true }
+const GAZE_TUNING_STORAGE_KEY = "gaze:tuning";
+type GazeTuningStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+interface UseGazeTuningOptions {
+  persist?: boolean;                  // default true
+  storage?: GazeTuningStorage | null; // default window.localStorage
+}
+interface GazeTuning {
+  settings: GazeTuningSettings;            // what the engine uses right now
+  defaults: Readonly<GazeTuningSettings>;
+  isDefault: boolean;
+  update(partial: Partial<GazeTuningSettings>): void; // clamps, applies live, saves
+  reset(): void;                                       // defaults, deletes the saved copy
+}
+function useGazeTuning(options?: UseGazeTuningOptions): GazeTuning;
+
+// Slider position (0..100) <-> value
+function minCutoffFromSteadiness(position: number): number;
+function steadinessFromMinCutoff(minCutoff: number): number;
+function betaFromCatchUp(position: number): number;
+function catchUpFromBeta(beta: number): number;
+function dCutoffFromMovementDetection(position: number): number;
+function movementDetectionFromDCutoff(dCutoff: number): number;
+const GAZE_TUNING_SLIDER_RANGES: { steadiness, catchUp, movementDetection }; // each { min, max }
+
+// Persistence helpers. None of them throw; blocked storage just means nothing is saved.
+function sanitizeGazeTuning(input: unknown): GazeTuningSettings; // clamps, drops unknown keys, fills defaults
+function loadGazeTuning(storage?: GazeTuningStorage | null): GazeTuningSettings | null;
+function saveGazeTuning(settings: GazeTuningSettings, storage?: GazeTuningStorage | null): void;
+function clearGazeTuning(storage?: GazeTuningStorage | null): void;
+```
+
+An app that wants its own UI can call `useGazeTuning()` and build controls from the mapping functions. Saved settings are restored once per `GazeProvider` runtime, the first time the hook mounts, so the restore cannot undo later changes. Values in `localStorage` override the app's `config` for the four tuning settings. An app that must force a value should call `configure` after mount or pass `persist={false}`.
+
+---
+## Blink hold
+
+When the eyes close, WebGazer still predicts, but from closed eyelids, so the pointer jumps. `@gaze/core` reads the eye aspect ratio (EAR) from the FaceMesh eyelid landmarks on every frame. While the eyes are closed, and for 2 frames after they reopen, it holds the pointer, emits no `gaze:move`, and keeps tracking alive so dwell keeps counting against the held position. It is on by default. Configure it through `<GazeProvider runtimeOptions={{ blinkHold: { ... } }}>`.
+
+```typescript
+interface BlinkHoldConfig {
+  enabled: boolean;          // default true; detection (eyesClosed, eyeOpenness) still runs when false
+  closeThreshold: number;    // EAR under this = closed, default 0.18
+  openThreshold: number;     // closed eyes reopen only above this (hysteresis), default 0.22
+  minClosedMs: number;       // ms of closure before GazeState.eyesClosed turns true, default 60
+  reopenSkipSamples: number; // frames still held after reopening, default 2
+  graceMs: number;           // longest closure the hold covers, default 1000
 }
 ```
+
+Behaviour:
+
+- **Closure up to `graceMs`.** The pointer stays still, `isTracking` stays true, and an in-progress dwell keeps counting. A 300 ms blink does not delay a 700 ms (FIND) or 2 000 ms (JUDGE) dwell.
+- **Closure longer than `graceMs`.** `gaze:lost` fires and in-progress dwell progress resets to 0, whatever `dwellTrackingLoss` says. This way a long eye closure never counts toward JUDGE's 2 000 ms. Reopening restores tracking at once.
+- **Face lost** (no samples). Unchanged: `gaze:lost` fires `trackingTimeout` (500 ms) after the last sample, even mid-blink.
+- Closed-eye frames are not passed to calibration.
+- Mouse input and scripts without `eyeOpenness` never trigger the hold.
+
+---
+
+## Components
+
+### `GazeDebugOverlay`
+
+```tsx
+<GazeDebugOverlay />
+```
+
+Takes no props. It renders the gaze cursor and a small panel showing camera status, calibration status and quality, confidence, fixation, tracking and per-region dwell progress. It is meant for development only.
+
+### `CalibrationOverlay`
+
+```typescript
+interface CalibrationOverlayProps {
+  state: CalibrationUiState;
+  onRecalibrate: () => void;
+  onClose: () => void;
+  /** Hint to move the head a little between dots, which lets calibration learn head compensation. Default true. */
+  headMovementHint?: boolean;
+}
+
+interface CalibrationUiState {
+  status: CalibrationStatus;
+  quality: CalibrationQuality | null;
+  point: GazePoint | null;   // current target, normalized
+  pointIndex: number;
+  totalPoints: number;
+  result: CalibrationResult | null;
+}
+```
+
+`GazeProvider` renders this automatically. Export it only if you set `calibrationOverlay={false}` and need to place it yourself.
 
 ---
 
 ## Type reference
 
 ```typescript
-type CameraStatus =
-  | "idle"
-  | "requesting"
-  | "active"
-  | "denied"
-  | "error"
-  | "disconnected";
-
+interface GazePoint { x: number; y: number }
+interface RawGazePoint { x: number; y: number; confidence: number; timestamp: number; pose?: HeadPose; eyeOpenness?: number }
+type GazeInputSource = "webcam" | "mouse";
+type CameraStatus = "idle" | "requesting" | "active" | "denied" | "error" | "disconnected";
 type CalibrationStatus = "idle" | "running" | "complete" | "failed";
 type CalibrationQuality = "poor" | "acceptable" | "good";
+class CalibrationFailedError extends Error {}
 ```
 
 ---
 
-## Test utilities
+## Test utilities (`@gaze/core/test-utils`)
 
-For use in tests only. Not included in the production build.
-
-```typescript
-import { MockGazeProvider, emitGazeScript } from "@gaze/core/test-utils";
-```
+For tests only. The main entry does not export these.
 
 ```typescript
+import { MockGazeProvider, MockGazeEstimator, emitGazeScript, FAST_SMOOTHING_CONFIG } from "@gaze/core/test-utils";
+
 interface MockGazeScript {
-  x: number;
+  x: number;            // normalized 0-1
   y: number;
-  regionId?: string;
-  timestamp: number;
+  regionId?: string;    // label only, documents the intended target
+  timestamp: number;    // ms; also drives the engine clock
+  confidence?: number;  // default 1
+  pose?: HeadPose;      // head pose for this step, to test head compensation without a camera
+  eyeOpenness?: number; // eye aspect ratio for this step (0.3 open, 0.05 closed), to test blink hold
 }
 
-function MockGazeProvider(props: {
+interface MockGazeProviderProps {
   script: MockGazeScript[];
+  config?: Partial<GazeProcessorConfig>;
+  /** ms between steps. Omit to emit the whole script right after mount. */
+  intervalMs?: number;
   children: React.ReactNode;
-}): JSX.Element;
+}
+function MockGazeProvider(props: MockGazeProviderProps): JSX.Element;
 
-function emitGazeScript(script: MockGazeScript[]): void;
+/** Emit a script synchronously to one estimator, or to every started MockGazeEstimator. */
+function emitGazeScript(script: MockGazeScript[], target?: MockGazeEstimator): void;
+
+/** Scripted estimator with emit(step) and play(script, intervalMs?). */
+class MockGazeEstimator { /* ... */ }
+```
+
+`MockGazeProvider` reports `cameraStatus: "active"` and `calibrationStatus: "complete"` with quality `"good"`. It never touches a camera. The default smoothing runs on scripted gaze too. A held point comes out unchanged, but a jump takes a few samples to arrive. Pass `config={FAST_SMOOTHING_CONFIG}` (from `@gaze/core/test-utils`) when a test needs each step to arrive within about one sample. It turns off the median and raises the One Euro cutoffs, so the first sample after a jump covers over 90 percent of it at 30 to 100 ms steps. Assert with `toBeCloseTo`, not exact equality, unless the point is held.
+
+```typescript
+const FAST_SMOOTHING_CONFIG: { medianWindow: 1; minCutoff: 3; beta: 20; dCutoff: 5 };
+```
+
+```tsx
+render(
+  <MockGazeProvider script={[{ x: 0.1, y: 0.5, timestamp: 0 }, { x: 0.1, y: 0.5, timestamp: 800 }]}>
+    <MyGame />
+  </MockGazeProvider>,
+);
 ```
