@@ -192,12 +192,12 @@ describe("GazeRuntime", () => {
   });
 
   it("passes blink-hold and processor settings through to the engine", () => {
-    const runtime = new GazeRuntime({ inputSource: "mouse", blinkHold: { graceMs: 1500 }, config: { stability: "adaptive" } });
+    const runtime = new GazeRuntime({ inputSource: "mouse", blinkHold: { graceMs: 1500 }, config: { minCutoff: 0.6 } });
     expect(runtime.engine.blink.settings).toMatchObject({ enabled: true, graceMs: 1500 });
     runtime.setBlinkHold(false);
     expect(runtime.engine.blink.settings.enabled).toBe(false);
-    runtime.configure({ stability: "locked", lockRadius: 0.04 });
-    expect(runtime.engine.getConfig()).toMatchObject({ stability: "locked", lockRadius: 0.04 });
+    runtime.configure({ beta: 2 });
+    expect(runtime.engine.getConfig()).toMatchObject({ minCutoff: 0.6, beta: 2 });
     runtime.dispose();
   });
 });

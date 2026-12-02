@@ -24,9 +24,9 @@ export interface GazeControls {
   /** Whether blink hold is on (default true). */
   blinkHold: boolean;
   setBlinkHold(enabled: boolean): void;
-  /** Current processor settings, including the stability mode and tuning values. */
+  /** Current processor settings, including the smoothing tuning values. */
   config: GazeProcessorConfig;
-  /** Change processor settings while running, for example `configure({ stability: "adaptive" })`. */
+  /** Change processor settings while running, for example `configure({ minCutoff: 0.6 })`. Smoothing values are clamped to their valid range.. */
   configure(config: Partial<GazeProcessorConfig>): void;
 }
 

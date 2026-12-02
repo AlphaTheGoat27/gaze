@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { GazeEngine } from "../src/engine/gaze-engine";
+import { FAST_SMOOTHING_CONFIG } from "../src/test-utils";
 import type { RawGazePoint } from "../src/types";
 
 const viewport = () => ({ width: 1000, height: 1000 });
@@ -16,14 +17,16 @@ describe("GazeEngine", () => {
   });
 
   it("publishes smoothed gaze, confidence and fps for each accepted sample", () => {
-    const e = engine({ config: { smoothingAlpha: 0.5, stability: "off" } });
+    const e = engine();
     const listener = vi.fn();
     e.subscribe(listener);
     e.feedRaw(raw(0.2, 0.2, 0, 0.8));
     e.feedRaw(raw(0.4, 0.4, 50, 0.8));
     const s = e.getState();
-    expect(s.gaze?.x).toBeCloseTo(0.3);
-    expect(s.gaze?.y).toBeCloseTo(0.3);
+    // Smoothed: part of the way from the first sample toward the second.
+    expect(s.gaze?.x).toBeGreaterThan(0.2);
+    expect(s.gaze?.x).toBeLessThan(0.4);
+    expect(s.gaze?.y).toBeCloseTo(s.gaze?.x ?? 0);
     expect(s.confidence).toBeCloseTo(0.8);
     expect(s.isTracking).toBe(true);
     expect(s.fps).toBe(2);
@@ -123,7 +126,7 @@ describe("GazeEngine", () => {
   });
 
   it("lets a region fire again after exit and re-entry once the cooldown is lowered", () => {
-    const e = engine({ config: { dwellDuration: 100, stability: "off" }, dwellCooldown: 5000 });
+    const e = engine({ config: { dwellDuration: 100, ...FAST_SMOOTHING_CONFIG }, dwellCooldown: 5000 });
     e.setDwellOptions({ cooldown: 0 });
     e.setDwellOptions({});
     const complete = vi.fn();

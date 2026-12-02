@@ -5,6 +5,7 @@ import { FixationDetector } from "../fixation/fixation-detector";
 import { HeadCompensator, type HeadCompensationConfig } from "../head/head-compensator";
 import { meanPose, type HeadPose } from "../head/head-pose";
 import { GazeProcessor } from "../processor/gaze-processor";
+import { sanitizeGazeConfig } from "../processor/sanitize-config";
 import { applyMapping, type AffineMapping } from "../calibration/calibration-math";
 import {
   DEFAULT_GAZE_CONFIG,
@@ -26,7 +27,7 @@ export interface GazeEngineOptions {
   blinkHold?: Partial<BlinkHoldConfig>;
 }
 
-/** Fixation release radius as a multiple of fixationRadius when stabilization is on. */
+/** A started fixation ends at this multiple of fixationRadius, so edge jitter does not end and restart it. */
 const FIXATION_RELEASE_FACTOR = 1.5;
 
 /** Mean calibrated gaze (before head compensation) and mean head pose over a capture window. */
@@ -44,7 +45,6 @@ const INITIAL_STATE: GazeState = {
   confidence: 0,
   isFixating: false,
   rawGaze: null,
-  isLocked: false,
   eyesClosed: false,
   eyeOpenness: null,
   dwellProgress: {},
@@ -81,7 +81,7 @@ export class GazeEngine {
   private readonly captures = new Set<{ points: GazePoint[]; poses: HeadPose[] }>();
 
   constructor(options: GazeEngineOptions = {}) {
-    this.config = { ...DEFAULT_GAZE_CONFIG, ...options.config };
+    this.config = sanitizeGazeConfig({ ...DEFAULT_GAZE_CONFIG, ...options.config });
     this.getViewport = options.getViewport ?? defaultViewport;
     this.head = new HeadCompensator(options.headCompensation);
     this.processor = new GazeProcessor(this.config, this.events);
@@ -130,13 +130,12 @@ export class GazeEngine {
   /** Current processor settings. */
   getConfig = (): GazeProcessorConfig => this.config;
 
-  /** Change processor settings at runtime (smoothing mode, tuning values, fixation, dwell default). */
+  /** Change processor settings at runtime (smoothing tuning values, fixation, dwell default). Tuning values are clamped to their valid ranges.. */
   setConfig(partial: Partial<GazeProcessorConfig>): void {
-    this.config = { ...this.config, ...partial };
+    this.config = sanitizeGazeConfig({ ...this.config, ...partial });
     this.processor.setConfig(this.config);
     this.fixation.configure(this.config.fixationRadius, this.config.fixationDuration, this.fixationRelease());
     this.dwell.configure({ defaultDuration: this.config.dwellDuration });
-    this.state = { ...this.state, isLocked: this.processor.isLocked };
     this.notify();
   }
 
@@ -207,7 +206,7 @@ export class GazeEngine {
     const smoothed = this.processor.process(compensated, height > 0 ? width / height : 1);
     if (!smoothed) {
       this.syncTracking(raw.timestamp);
-      this.state = { ...this.state, ...eyes, isLocked: this.processor.isLocked, fps: this.fps(raw.timestamp) };
+      this.state = { ...this.state, ...eyes, fps: this.fps(raw.timestamp) };
       this.notify();
       return;
     }
@@ -223,7 +222,6 @@ export class GazeEngine {
       ...eyes,
       gaze: smoothed,
       rawGaze: { x: Math.min(1, Math.max(0, compensated.x)), y: Math.min(1, Math.max(0, compensated.y)) },
-      isLocked: this.processor.isLocked,
       confidence: this.processor.confidence,
       isFixating: this.fixation.isFixating,
       dwellProgress: this.dwell.progress,
@@ -253,8 +251,7 @@ export class GazeEngine {
       ...this.state,
       gaze: null,
       rawGaze: null,
-      isLocked: false,
-      eyesClosed: false,
+          eyesClosed: false,
       eyeOpenness: null,
       confidence: 0,
       isFixating: false,
@@ -273,8 +270,7 @@ export class GazeEngine {
       ...this.state,
       gaze: null,
       rawGaze: null,
-      isLocked: false,
-      confidence: 0,
+          confidence: 0,
       isFixating: false,
       isTracking: false,
       dwellProgress: this.dwell.progress,
@@ -302,7 +298,7 @@ export class GazeEngine {
   }
 
   private fixationRelease(): number {
-    return this.config.stability === "off" ? this.config.fixationRadius : this.config.fixationRadius * FIXATION_RELEASE_FACTOR;
+    return this.config.fixationRadius * FIXATION_RELEASE_FACTOR;
   }
 
   private publishDwell(): void {

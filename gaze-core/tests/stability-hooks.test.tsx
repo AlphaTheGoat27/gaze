@@ -11,12 +11,12 @@ function Probe() {
   const gaze = useGaze();
   return (
     <div>
-      <span data-testid="stability">{controls.config.stability}</span>
+      <span data-testid="cutoff">{controls.config.minCutoff}</span>
       <span data-testid="blink">{controls.blinkHold ? "on" : "off"}</span>
       <span data-testid="closed">{gaze.eyesClosed ? "yes" : "no"}</span>
       <span data-testid="ear">{gaze.eyeOpenness === null ? "none" : gaze.eyeOpenness.toFixed(2)}</span>
-      <button type="button" onClick={() => controls.configure({ stability: "adaptive" })}>
-        adaptive
+      <button type="button" onClick={() => controls.configure({ minCutoff: 0.8 })}>
+        steadier
       </button>
       <button type="button" onClick={() => controls.setBlinkHold(!controls.blinkHold)}>
         blink
@@ -25,17 +25,17 @@ function Probe() {
   );
 }
 
-describe("stability and blink controls", () => {
-  it("reports and changes the stability mode and blink hold", async () => {
+describe("smoothing and blink controls", () => {
+  it("reports and changes the smoothing tuning and blink hold", async () => {
     render(
       <MockGazeProvider script={[{ x: 0.5, y: 0.5, timestamp: 0 }]}>
         <Probe />
       </MockGazeProvider>,
     );
-    expect(screen.getByTestId("stability").textContent).toBe("locked");
+    expect(screen.getByTestId("cutoff").textContent).toBe("0.4");
     expect(screen.getByTestId("blink").textContent).toBe("on");
-    act(() => screen.getByText("adaptive").click());
-    await waitFor(() => expect(screen.getByTestId("stability").textContent).toBe("adaptive"));
+    act(() => screen.getByText("steadier").click());
+    await waitFor(() => expect(screen.getByTestId("cutoff").textContent).toBe("0.8"));
     act(() => screen.getByText("blink").click());
     await waitFor(() => expect(screen.getByTestId("blink").textContent).toBe("off"));
   });

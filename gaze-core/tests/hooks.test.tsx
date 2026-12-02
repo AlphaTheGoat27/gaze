@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GazeProvider, useCalibration, useDwell, useGaze, useGazeControls, useGazeEvents, type DwellRegion } from "@gaze/core";
-import { MockGazeEstimator, MockGazeProvider, type MockGazeScript } from "@gaze/core/test-utils";
+import { FAST_SMOOTHING_CONFIG, MockGazeEstimator, MockGazeProvider, type MockGazeScript } from "@gaze/core/test-utils";
 
 afterEach(cleanup);
 
@@ -92,7 +92,7 @@ describe("useDwell", () => {
   it("resets progress when gaze leaves the region before completion", async () => {
     const script = [...hold(0.1, 0.5, 0, 100), ...hold(0.95, 0.5, 150, 400)];
     render(
-      <MockGazeProvider script={script} config={{ smoothingAlpha: 1, stability: "off" }}>
+      <MockGazeProvider script={script} config={FAST_SMOOTHING_CONFIG}>
         <DwellProbe regions={[LEFT_HALF]} />
       </MockGazeProvider>,
     );

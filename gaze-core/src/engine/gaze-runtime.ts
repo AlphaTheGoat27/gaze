@@ -177,7 +177,7 @@ export class GazeRuntime {
     this.engine.setBlinkHold({ enabled });
   }
 
-  /** Change processor settings (stability mode and tuning) while running. */
+  /** Change processor settings (smoothing tuning) while running. */
   configure(config: Partial<GazeProcessorConfig>): void {
     this.engine.setConfig(config);
   }

@@ -5,10 +5,10 @@ import { DEFAULT_GAZE_CONFIG, type GazeProcessorConfig, type RawGazePoint } from
 
 const raw = (x: number, y: number, timestamp: number, confidence = 1): RawGazePoint => ({ x, y, confidence, timestamp });
 
-/** EMA mode ("off"), the behaviour these tests were written for. Stabilizer tests live in gaze-stabilizer.test.ts. */
+/** Default (adaptive) smoothing. Noise and jump behaviour is covered in gaze-stabilizer.test.ts. */
 function setup(config: Partial<GazeProcessorConfig> = {}) {
   const events = new GazeEventManager();
-  const processor = new GazeProcessor({ ...DEFAULT_GAZE_CONFIG, stability: "off", ...config }, events);
+  const processor = new GazeProcessor({ ...DEFAULT_GAZE_CONFIG, ...config }, events);
   return { events, processor };
 }
 
@@ -18,20 +18,14 @@ describe("GazeProcessor smoothing", () => {
     expect(processor.process(raw(0.5, 0.25, 0))).toEqual({ x: 0.5, y: 0.25 });
   });
 
-  it("applies an exponential moving average with alpha 0.3", () => {
-    const { processor } = setup();
+  it("moves part of the way toward a new point and then converges to it", () => {
+    const { processor } = setup({ medianWindow: 1 });
     processor.process(raw(0, 0, 0));
-    const second = processor.process(raw(1, 1, 16));
-    expect(second?.x).toBeCloseTo(0.3);
-    const third = processor.process(raw(1, 1, 32));
-    expect(third?.x).toBeCloseTo(0.3 * 1 + 0.7 * 0.3);
-  });
-
-  it("converges to a constant input", () => {
-    const { processor } = setup();
-    processor.process(raw(0, 0, 0));
+    const second = processor.process(raw(1, 1, 33))?.x ?? 0;
+    expect(second).toBeGreaterThan(0);
+    expect(second).toBeLessThan(1);
     let last = { x: 0, y: 0 };
-    for (let i = 1; i <= 60; i++) last = processor.process(raw(0.8, 0.6, i * 16)) ?? last;
+    for (let i = 2; i <= 60; i++) last = processor.process(raw(0.8, 0.6, i * 33)) ?? last;
     expect(last.x).toBeCloseTo(0.8, 3);
     expect(last.y).toBeCloseTo(0.6, 3);
   });
@@ -41,10 +35,10 @@ describe("GazeProcessor smoothing", () => {
     const outputs: number[] = [];
     for (let i = 0; i < 40; i++) {
       const jitter = i % 2 === 0 ? 0.05 : -0.05;
-      outputs.push(processor.process(raw(0.5 + jitter, 0.5, i * 16))?.x ?? 0);
+      outputs.push(processor.process(raw(0.5 + jitter, 0.5, i * 33))?.x ?? 0);
     }
     const range = Math.max(...outputs.slice(10)) - Math.min(...outputs.slice(10));
-    expect(range).toBeLessThan(0.1);
+    expect(range).toBeLessThan(0.05);
   });
 
   it("keeps coordinates within 0 to 1", () => {
@@ -70,14 +64,15 @@ describe("GazeProcessor smoothing", () => {
     expect(processor.isTracking).toBe(false);
   });
 
-  it("uses a new alpha after setConfig", () => {
-    const { processor } = setup();
-    processor.setConfig({ ...DEFAULT_GAZE_CONFIG, stability: "off", smoothingAlpha: 1 });
-    processor.process(raw(0, 0, 0));
-    expect(processor.process(raw(1, 1, 16))?.x).toBe(1);
+  it("follows a jump faster after setConfig raises the cutoff", () => {
+    const slow = setup({ medianWindow: 1, minCutoff: 0.1, beta: 0 }).processor;
+    const fast = setup({ medianWindow: 1 }).processor;
+    fast.setConfig({ ...DEFAULT_GAZE_CONFIG, medianWindow: 1, minCutoff: 3, beta: 20, dCutoff: 5 });
+    slow.process(raw(0, 0, 0));
+    fast.process(raw(0, 0, 0));
+    expect(fast.process(raw(1, 1, 33))?.x ?? 0).toBeGreaterThan(slow.process(raw(1, 1, 33))?.x ?? 1);
   });
 });
-
 describe("GazeProcessor tracking loss", () => {
   it("does not fire gaze:lost before any sample arrived", () => {
     const { events, processor } = setup();

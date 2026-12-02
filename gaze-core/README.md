@@ -1,6 +1,6 @@
 # @gaze/core
 
-The shared eye-tracking package for GAZE. It contains camera access, WebGazer.js gaze estimation, 9-point calibration, adaptive smoothing with a fixation lock, blink hold, tracking-loss detection, fixation, dwell and typed events, plus the React provider and hooks. FLIGHT, FIND and JUDGE import it only through `@gaze/core`.
+The shared eye-tracking package for GAZE. It contains camera access, WebGazer.js gaze estimation, 9-point calibration, adaptive smoothing (One Euro filter) with a user tuning panel, blink hold, tracking-loss detection, fixation, dwell and typed events, plus the React provider and hooks. FLIGHT, FIND and JUDGE import it only through `@gaze/core`.
 
 The API reference is in [`docs/api.md`](../docs/api.md).
 
@@ -37,8 +37,9 @@ What the page shows:
 - The **Mouse fallback** toggle swaps the webcam for the pointer, so you can test the pipeline without a camera.
 - The **Head compensation** checkbox turns head-movement compensation on or off, for A/B comparison.
 - The **Recenter** button runs a one-point drift correction: it shows a dot in the middle of the screen, and you look at it.
-- A **STABILITY** panel (bottom centre) switches between `off`, `adaptive` and `locked`. It has sliders for the main tuning values (EMA alpha in `off`, minCutoff and beta otherwise, lock and release radius in `locked`). It also shows a live jitter readout: the standard deviation of the cursor over the last second, next to the same figure for the raw gaze. A small yellow dot shows the raw (unsmoothed) gaze, and the ring is the stabilized cursor.
-- The **Blink hold** checkbox turns blink hold on or off. The status readout shows `locked`, `eyes` (open or closed) and the live eye aspect ratio (`EAR`).
+- A **TUNING** button on the right edge opens `GazeTuningPanel`, the same panel apps can embed. **Steadiness** (minCutoff) and **Catch-up speed** (beta) change the smoothing live, **Hold pointer when eyes close** and **Follow head movement** switch blink hold and head compensation, and **Advanced** holds **Movement detection** (dCutoff). **Reset to defaults** goes back to the defaults. Choices are saved in this browser's localStorage under `gaze:tuning` and come back on reload.
+- A **JITTER** readout (bottom centre) shows the standard deviation of the cursor over the last second, next to the same figure for the raw gaze. A small yellow dot shows the raw (unsmoothed) gaze, and the ring is the smoothed cursor.
+- The **Blink hold** checkbox turns blink hold on or off (it mirrors the panel toggle). The status readout shows `eyes` (open or closed) and the live eye aspect ratio (`EAR`).
 - A **HEAD POSE** panel shows yaw, pitch and roll in degrees, face position and scale, how far the head has moved since calibration, the correction being applied, the recenter offset, whether the gains were learned in calibration, and a head confidence value.
 
 If the dev server reports `Could not resolve ./params` (or similar) from `webgazer/src/index.mjs`, the webgazer alias in `demo/vite.config.ts` is missing or was bypassed. That alias points `webgazer` at the prebuilt `webgazer/dist/webgazer.commonjs2.js`. Restart with a clean dependency cache: `pnpm --filter @gaze/core demo -- --force`.
@@ -108,44 +109,39 @@ The tests never use a webcam. They drive the engine with scripted gaze from `Moc
 | Estimators | `tests/mouse-source.test.ts`, `tests/webgazer-estimator.test.ts` |
 | Head pose math, landmark extraction | `tests/head-pose.test.ts`, `tests/webgazer-estimator.test.ts` |
 | Head compensation, gating, gain fitting, recenter | `tests/head-compensator.test.ts`, `tests/head-engine.test.ts`, `tests/head-hooks.test.tsx` |
-| One Euro filter, stabilizer (jitter vs EMA, lock, release, spikes, confidence hold, loss) | `tests/one-euro.test.ts`, `tests/gaze-stabilizer.test.ts` |
+| One Euro filter, adaptive smoothing (jitter vs raw, jumps, spikes, effect of minCutoff and beta, confidence hold, loss) | `tests/one-euro.test.ts`, `tests/gaze-stabilizer.test.ts` |
+| Tuning: slider mapping and direction, ranges, clamping, defaults, localStorage save and load | `tests/tuning-settings.test.ts` |
+| Tuning panel: labels, live changes, reset, restore on load, `useGazeTuning` | `tests/GazeTuningPanel.test.tsx` |
 | Eye aspect ratio, blink detection, blink hold in the engine (pointer, dwell, grace, loss) | `tests/blink-detector.test.ts`, `tests/blink-engine.test.ts` |
-| Stability and blink controls in hooks | `tests/stability-hooks.test.tsx` |
+| Smoothing and blink controls in hooks | `tests/stability-hooks.test.tsx` |
 | Hooks, provider, overlays, mock provider | `tests/hooks.test.tsx`, `tests/CalibrationOverlay.test.tsx`, `tests/GazeDebugOverlay.test.tsx`, `tests/MockGazeProvider.test.tsx` |
 
 ## Stability
 
-**Problem.** WebGazer's output at 30 Hz has noise of tens of pixels even when the eyes rest. With the old fixed EMA (alpha 0.3), the cursor followed that noise and never settled.
+**Problem.** WebGazer's output at 30 Hz has noise of tens of pixels even when the eyes rest. A plain fixed-alpha moving average followed that noise and never settled.
 
-**Approach: a spike filter, an adaptive filter and a fixation lock, in `src/processor/`.**
+**Approach: a spike filter and an adaptive filter, in `src/processor/`.** This is the only smoothing. Earlier versions also offered a fixed-alpha EMA (`off`) and a fixation lock (`locked`). Real-webcam testing preferred the adaptive filter, so both were removed together with their settings (`smoothingAlpha`, `stability`, `lockRadius`, `lockReleaseRadius`, `lockDuration`, `lockReleaseSamples`, `isLocked`).
 
 1. A rolling **median of 5 samples** drops single-frame spikes before they reach the filter. It costs about 2 samples of delay on a real jump.
-2. A **One Euro filter** (Casiez, Roussel and Vogel, CHI 2012; `one-euro.ts`). Its cutoff is `minCutoff + beta * speed`. A resting gaze gets a low cutoff (heavy smoothing) and a fast move gets a high cutoff (little lag). One speed drives both axes.
-3. A **fixation lock** (`gaze-stabilizer.ts`, mode `locked`). After 300 ms of samples inside `lockRadius`, the pointer is held at their median. Release uses hysteresis: it needs 2 samples in a row outside the larger `lockReleaseRadius`, or a 6-sample mean that has moved halfway between the radii (for small moves). The anchor follows slow drift with a 1.5 s time constant.
-4. **Confidence hold.** A sample between `minConfidence` (0.1) and `holdConfidence` (0.2) keeps the last position instead of moving it, but does not keep tracking alive.
-5. The **fixation detector** now ends a fixation at 1.5 x `fixationRadius` (default 60 px) instead of 40 px when stability is on, so edge jitter does not end and restart it.
+2. A **One Euro filter** (Casiez, Roussel and Vogel, CHI 2012; `one-euro.ts`). Its cutoff is `minCutoff + beta * speed`. A resting gaze gets a low cutoff (heavy smoothing) and a fast move gets a high cutoff (little lag). One speed drives both axes, and x is scaled by the aspect ratio so the speed is the same in every direction.
+3. **Confidence hold.** A sample between `minConfidence` (0.1) and `holdConfidence` (0.2) keeps the last position instead of moving it, but does not keep tracking alive.
+4. The **fixation detector** ends a fixation at 1.5 x `fixationRadius` (default 60 px), so edge jitter does not end and restart it.
 
-Radii are fractions of the viewport height, and x is scaled by the aspect ratio, so they mean the same on-screen distance on any screen and in any direction.
+**Defaults:** `minCutoff` 0.4 Hz, `beta` 1.5, `dCutoff` 1 Hz, `medianWindow` 5. They were first tuned against simulated webcam noise (AR(1) noise, sigma 25 to 60 px per axis, plus 2 to 3 percent spikes of 300 px, 30 Hz, 1920 x 1080). One user then confirmed them as comfortable with a real webcam.
 
-**Defaults and why.** They were tuned against simulated webcam noise: AR(1) noise with sigma 25 to 60 px per axis, correlation 0.5 to 0.8, plus 2 to 3 percent spikes of 300 px, at 30 Hz on a 1920 x 1080 viewport, averaged over 20 seeds.
+| Noise sigma | Raw jitter | Adaptive |
+|---|---|---|
+| 25 px | 49 px | 15 px |
+| 40 px | 88 px | 29 px |
+| 60 px, strongly correlated | 101 px | 58 px |
 
-| Noise sigma | Raw jitter | EMA 0.3 (`off`) | `adaptive` | `locked` |
-|---|---|---|---|---|
-| 25 px | 49 px | 24 px | 15 px | 5 px |
-| 40 px | 88 px | 39 px | 29 px | 12 px |
-| 60 px, strongly correlated | 101 px | 64 px | 58 px | 58 px |
+A higher beta (4) let noise speed open the filter and gave little gain. A lower beta (0.7) added about 2 samples of lag on jumps. Large jumps (700 px) reach the new target in 5 to 6 samples.
 
-- `minCutoff` 0.4 Hz with `beta` 1.5 and `dCutoff` 1 Hz. A higher beta (4) let noise speed open the filter and gave almost no gain over EMA. A lower beta (0.7) added about 2 samples of lag on jumps.
-- `lockRadius` 0.05 and `lockReleaseRadius` 0.1 (about 54 and 108 px on a 1080 px screen). At 0.03 / 0.06, noise kept breaking the lock (74 percent locked time at sigma 40). At 0.06 / 0.12, small moves took up to 38 samples to release.
-- Large jumps (700 px) reach the new target in 5 to 6 samples on average, against 7 for the EMA. Moves of about 120 px under heavy noise can take up to about 1 s to release the lock, because noise and a small move look alike. If that matters, lower `lockReleaseRadius` or use `adaptive`.
-- With very strong, slow noise (the last row), the lock cannot tell noise from intent and gives no gain. Better calibration and lighting are the fix there.
+**User tuning.** `GazeTuningPanel` (and `useGazeTuning()` for apps with their own UI) lets each user move these values in plain words. **Steadiness** maps to `minCutoff` with the scale inverted, so moving right lowers the cutoff and holds the pointer stiller. **Catch-up speed** maps to `beta`. `dCutoff` sits under **Advanced** as **Movement detection**. Each slider is logarithmic and centred on its default, so the default is position 50. Values are clamped to `GAZE_CONFIG_LIMITS` in the engine and saved under the localStorage key `gaze:tuning`. See `docs/api.md` for the full mapping.
 
-**Dwell.** Jitter that left a region used to reset its dwell. A locked pointer stays inside, so dwell should complete more reliably. Dwell timing itself is unchanged: FIND 700 ms and JUDGE 2 000 ms are counted the same way.
+**Dwell.** Dwell timing is unchanged: FIND 700 ms and JUDGE 2 000 ms are counted the same way. A steadier pointer leaves a region less often, so a higher Steadiness can make dwell complete more reliably at the cost of a slower pointer.
 
-**Choosing a mode.** `locked` (default) is for dwell selection (FIND, JUDGE). FLIGHT steers from continuous gaze. It may prefer `adaptive` (`config={{ stability: "adaptive" }}`) so heading changes stay smooth and never pause on a lock. That choice belongs to the app. `off` restores the old EMA exactly.
-
-> **Not verified on hardware.** The numbers above come from scripted noise in `tests/gaze-stabilizer.test.ts` and an offline simulation. Real webcam noise may be shaped differently. Check it in the demo: look at one spot and compare the jitter readout for `off`, `adaptive` and `locked`.
-
+> **Not verified across hardware.** The table above comes from scripted noise (`tests/gaze-stabilizer.test.ts`) and an offline simulation. The defaults have been checked by one person on one webcam. Check yours in the demo: look at one spot and watch the jitter readout while you move the Steadiness slider.
 ## Blinks
 
 **Problem.** When the eyes close, WebGazer keeps predicting from the closed eyelids, so the pointer jumps and any dwell resets.
@@ -166,4 +162,4 @@ Closed-eye frames are not passed to calibration. Mouse input and mock scripts wi
 
 ## Privacy
 
-Webcam frames and landmarks are processed in the browser and are never stored or sent over the network. WebGazer's cross-session storage is turned off. Only the in-memory calibration mapping is kept for the session.
+Webcam frames and landmarks are processed in the browser and are never stored or sent over the network. WebGazer's cross-session storage is turned off. Only the in-memory calibration mapping is kept for the session. The tuning panel stores five numbers and booleans (`minCutoff`, `beta`, `dCutoff`, `blinkHold`, `headCompensation`) in localStorage under `gaze:tuning`, and nothing else.

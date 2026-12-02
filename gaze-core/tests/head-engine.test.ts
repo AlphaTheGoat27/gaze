@@ -12,7 +12,7 @@ const still = (n = 30): HeadFitSample[] => Array.from({ length: n }, () => ({ po
 const raw = (x: number, y: number, timestamp: number, pose?: HeadPose): RawGazePoint => ({ x, y, confidence: 1, timestamp, ...(pose ? { pose } : {}) });
 
 function engine() {
-  return new GazeEngine({ getViewport: viewport, config: { smoothingAlpha: 1, stability: "off" }, headCompensation: { poseSmoothing: 1 } });
+  return new GazeEngine({ getViewport: viewport, headCompensation: { poseSmoothing: 1 } });
 }
 
 describe("GazeEngine head compensation", () => {
@@ -71,7 +71,6 @@ function runtimeWith(mock: MockGazeEstimator, wait?: (ms: number) => Promise<voi
     createEstimator: () => mock,
     getViewport: viewport,
     now: () => mock.lastTimestamp,
-    config: { smoothingAlpha: 1, stability: "off" },
     headCompensation: { poseSmoothing: 1 },
     wait,
   });
@@ -92,8 +91,7 @@ describe("GazeRuntime head compensation", () => {
       createEstimator: () => mock,
       getViewport: viewport,
       now: () => mock.lastTimestamp,
-      config: { smoothingAlpha: 1, stability: "off" },
-      headCompensation: { poseSmoothing: 1 },
+        headCompensation: { poseSmoothing: 1 },
       calibration: { grid },
     });
     const done = runtime.startCalibration();
@@ -134,7 +132,8 @@ describe("GazeRuntime head compensation", () => {
     expect(result.samples).toBe(10);
     expect(result.offset.x).toBeCloseTo(0.1);
     expect(result.offset.y).toBeCloseTo(0.05);
-    mock.emit({ x: 0.4, y: 0.45, timestamp: 500, pose: { ...REF, x: 0.6 } });
+    // The smoothed pointer moves to the corrected point over a few samples.
+    for (let i = 0; i < 90; i++) mock.emit({ x: 0.4, y: 0.45, timestamp: 200 + i * 33, pose: { ...REF, x: 0.6 } });
     expect(runtime.engine.getState().gaze?.x).toBeCloseTo(0.5);
     expect(runtime.engine.getState().gaze?.y).toBeCloseTo(0.5);
     runtime.dispose();

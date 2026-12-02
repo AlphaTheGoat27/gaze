@@ -118,7 +118,8 @@ interface CalibrationResult {
 Smooths raw coordinates, detects fixations, and calculates dwell.
 
 **Responsibilities:**
-- Apply exponential moving average smoothing (configurable `alpha`, default `0.3`).
+- Apply adaptive smoothing: a 5-sample rolling median that drops single-frame spikes, then a One Euro filter (`minCutoff` default 0.4 Hz, `beta` default 1.5, `dCutoff` default 1 Hz). This is the only smoothing mode; the earlier fixed-alpha EMA (`smoothingAlpha` 0.3) and fixation-lock modes were removed after real-webcam testing preferred the adaptive filter.
+- Let users tune smoothing live through `GazeTuningPanel` / `useGazeTuning()` (plain-language "Steadiness" and "Catch-up speed", saved in localStorage under `gaze:tuning`). Values are clamped to valid ranges.
 - Detect fixation: gaze within a configurable radius for a configurable duration.
 - Detect dwell: gaze sustained over a named region for a configurable duration.
 - Emit `gaze:dwell-start`, `gaze:dwell-progress`, `gaze:dwell-complete` events.
@@ -129,7 +130,11 @@ Smooths raw coordinates, detects fixations, and calculates dwell.
 **Configuration:**
 ```typescript
 interface GazeProcessorConfig {
-  smoothingAlpha: number;        // default 0.3
+  minCutoff: number;             // Hz, default 0.4 (lower = steadier)
+  beta: number;                  // default 1.5 (higher = quicker catch-up)
+  dCutoff: number;               // Hz, default 1
+  medianWindow: number;          // samples, default 5
+  holdConfidence: number;        // default 0.2
   fixationRadius: number;        // pixels, default 40
   fixationDuration: number;      // ms, default 150
   dwellDuration: number;         // ms, configurable per application

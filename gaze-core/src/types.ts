@@ -40,36 +40,19 @@ export interface CalibrationResult {
 /** "webcam" uses WebGazer. "mouse" is the no-camera fallback. */
 export type GazeInputSource = "webcam" | "mouse";
 
-/**
- * How the processor smooths gaze.
- * - "off": the fixed-alpha EMA only (`smoothingAlpha`), the behaviour before stabilization existed.
- * - "adaptive": spike-rejecting median plus a One Euro filter. Steady when the eyes rest, quick when they move.
- * - "locked": adaptive, plus the pointer is held at a fixed anchor while gaze rests inside `lockRadius`.
- */
-export type GazeStabilityMode = "off" | "adaptive" | "locked";
-
 export interface GazeProcessorConfig {
-  /** EMA alpha used when `stability` is "off", default 0.3 (lower = smoother, more lag) */
-  smoothingAlpha: number;
-  /** Smoothing mode, default "locked". */
-  stability: GazeStabilityMode;
-  /** Hz. One Euro cutoff while gaze is still, default 0.4 (lower = steadier, laggier). Ignored when stability is "off". */
+  /**
+   * Hz. One Euro cutoff while gaze is still, default 0.4. Lower = steadier pointer but slower to follow
+   * small movements. Range 0.05 to 3 (values outside are clamped by `sanitizeGazeConfig`).
+   */
   minCutoff: number;
-  /** One Euro cutoff gain per viewport-height per second of speed, default 1.5 (higher = less lag on fast moves). */
+  /** One Euro cutoff gain per viewport-height per second of speed, default 1.5. Higher = quicker catch-up on fast moves. Range 0 to 10. */
   beta: number;
-  /** Hz. One Euro cutoff for the speed estimate, default 1. */
+  /** Hz. One Euro cutoff for the speed estimate, default 1. Advanced. Range 0.1 to 5. */
   dCutoff: number;
   /** Samples in the spike-rejecting median, default 5 (1 turns it off). */
   medianWindow: number;
-  /** Lock engages when the mean distance of recent samples from their centre is under this. Fraction of viewport height, default 0.05. */
-  lockRadius: number;
-  /** A lock ends when gaze stays farther than this from the anchor. Fraction of viewport height, default 0.1 (larger than lockRadius). */
-  lockReleaseRadius: number;
-  /** ms of tight gaze needed before a lock engages, default 300. */
-  lockDuration: number;
-  /** Samples in a row outside lockReleaseRadius that end a lock, default 2. */
-  lockReleaseSamples: number;
-  /** In adaptive and locked modes, samples under this confidence (but over minConfidence) hold the last position, default 0.2. */
+  /** Samples under this confidence (but over minConfidence) hold the last position, default 0.2. */
   holdConfidence: number;
   /** pixels, default 40 */
   fixationRadius: number;
@@ -82,7 +65,6 @@ export interface GazeProcessorConfig {
   /** samples below this confidence are ignored, default 0.1 */
   minConfidence: number;
 }
-
 export interface GazeState {
   cameraStatus: CameraStatus;
   calibrationStatus: CalibrationStatus;
@@ -93,8 +75,6 @@ export interface GazeState {
   isFixating: boolean;
   /** Calibrated, head-compensated gaze before smoothing (normalized). For debug views. null when tracking is lost. */
   rawGaze: GazePoint | null;
-  /** The pointer is held at a lock anchor (stability "locked"). */
-  isLocked: boolean;
   /** The eyes have been closed for at least blinkHold.minClosedMs (face still visible). */
   eyesClosed: boolean;
   /** Latest eye aspect ratio, null when the estimator gives none (mouse input, no face). */
@@ -147,16 +127,10 @@ export type GazeEventPayload<E extends GazeEvent> = GazeEventPayloadMap[E];
 export type GazeEventHandler<E extends GazeEvent> = (payload: GazeEventPayload<E>) => void;
 
 export const DEFAULT_GAZE_CONFIG: GazeProcessorConfig = {
-  smoothingAlpha: 0.3,
-  stability: "locked",
   minCutoff: 0.4,
   beta: 1.5,
   dCutoff: 1,
   medianWindow: 5,
-  lockRadius: 0.05,
-  lockReleaseRadius: 0.1,
-  lockDuration: 300,
-  lockReleaseSamples: 2,
   holdConfidence: 0.2,
   fixationRadius: 40,
   fixationDuration: 150,

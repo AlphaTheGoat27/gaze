@@ -6,10 +6,10 @@ import {
   useGazeControls,
   useGazeEvents,
   useHeadPose,
+  GazeTuningPanel,
   type CalibrationQuality,
   type DwellRegion,
   type GazePoint,
-  type GazeStabilityMode,
 } from "@gaze/core";
 
 // Design tokens from .kiro/steering/ui-and-design.md
@@ -50,8 +50,6 @@ const button: CSSProperties = {
   minHeight: 48,
 };
 
-const STABILITY_MODES: GazeStabilityMode[] = ["off", "adaptive", "locked"];
-
 /** Standard deviation (px, both axes combined) of the points seen over the last second. */
 function useJitter(point: GazePoint | null): number | null {
   const samples = useRef<Array<{ t: number; x: number; y: number }>>([]);
@@ -72,25 +70,6 @@ function useJitter(point: GazePoint | null): number | null {
     setValue(Math.hypot(sd(buf.map((s) => s.x)), sd(buf.map((s) => s.y))));
   }, [point]);
   return value;
-}
-
-interface SliderProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
-}
-
-function Slider({ label, value, min, max, step, onChange }: SliderProps) {
-  return (
-    <label style={{ display: "grid", gridTemplateColumns: "7.5rem 1fr 3.5rem", alignItems: "center", gap: "0.5rem", minHeight: 32 }}>
-      <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <span style={{ textAlign: "right" }}>{value.toFixed(step < 0.01 ? 3 : 2)}</span>
-    </label>
-  );
 }
 
 interface LogEntry {
@@ -182,11 +161,10 @@ export function App() {
   const rawDot = gaze.rawGaze ? { x: gaze.rawGaze.x * window.innerWidth, y: gaze.rawGaze.y * window.innerHeight } : null;
   const outputJitter = useJitter(gaze.gaze);
   const rawJitter = useJitter(gaze.rawGaze);
-  const { config, configure } = controls;
 
   return (
     <>
-      <div style={{ ...panel, top: 24, left: 24, display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap", maxWidth: "calc(100vw - 48px)" }}>
+      <div style={{ ...panel, top: 24, left: 24, display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap", maxWidth: "calc(100vw - 220px)" }}>
         <strong style={{ letterSpacing: "0.2em", fontWeight: 300, marginRight: "0.5rem" }}>GAZE CORE LIVE TEST</strong>
         <button type="button" style={button} onClick={() => void controls.start()}>
           {mouse ? "Start mouse input" : "Start camera"}
@@ -246,9 +224,6 @@ export function App() {
         <div>confidence: {gaze.confidence.toFixed(2)}</div>
         <div>fixating: {gaze.isFixating ? "yes" : "no"}</div>
         <div>
-          locked: <span style={{ color: gaze.isLocked ? C.success : C.muted }}>{gaze.isLocked ? "yes" : "no"}</span>
-        </div>
-        <div>
           eyes: <span style={{ color: gaze.eyesClosed ? C.warning : C.text }}>{gaze.eyesClosed ? "closed (holding)" : "open"}</span>
           {gaze.eyesClosed && !controls.blinkHold && <span style={{ color: C.muted }}> hold off</span>}
         </div>
@@ -301,48 +276,13 @@ export function App() {
         {recenterMessage && <div style={{ color: C.muted, maxWidth: 300 }}>{recenterMessage}</div>}
       </div>
 
-      <div style={{ ...panel, ...mono, bottom: 24, left: "50%", transform: "translateX(-50%)", width: 320, lineHeight: 1.7 }} aria-label="Stability controls">
-        <div style={{ color: C.muted, marginBottom: "0.5rem" }}>STABILITY</div>
-        <div role="radiogroup" aria-label="Stability mode" style={{ display: "flex", gap: "0.5rem", marginBottom: "0.5rem" }}>
-          {STABILITY_MODES.map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={config.stability === mode}
-              onClick={() => configure({ stability: mode })}
-              style={{ ...button, minHeight: 36, padding: "0.3rem 0.7rem", background: config.stability === mode ? C.accent : C.border }}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
-        {config.stability === "off" ? (
-          <Slider label="EMA alpha" value={config.smoothingAlpha} min={0.05} max={1} step={0.05} onChange={(v) => configure({ smoothingAlpha: v })} />
-        ) : (
-          <>
-            <Slider label="minCutoff Hz" value={config.minCutoff} min={0.05} max={3} step={0.05} onChange={(v) => configure({ minCutoff: v })} />
-            <Slider label="beta" value={config.beta} min={0} max={8} step={0.1} onChange={(v) => configure({ beta: v })} />
-          </>
-        )}
-        {config.stability === "locked" && (
-          <>
-            <Slider
-              label="lock radius"
-              value={config.lockRadius}
-              min={0.01}
-              max={0.15}
-              step={0.005}
-              onChange={(v) => configure({ lockRadius: v, lockReleaseRadius: Math.max(config.lockReleaseRadius, v * 1.5) })}
-            />
-            <Slider label="release radius" value={config.lockReleaseRadius} min={0.02} max={0.3} step={0.005} onChange={(v) => configure({ lockReleaseRadius: Math.max(v, config.lockRadius) })} />
-          </>
-        )}
-        <div style={{ marginTop: "0.5rem" }}>
+      <div style={{ ...panel, ...mono, bottom: 24, left: "50%", transform: "translateX(-50%)", width: 320, lineHeight: 1.7 }} aria-label="Jitter readout">
+        <div style={{ color: C.muted, marginBottom: "0.5rem" }}>JITTER</div>
+        <div>
           jitter (1 s): <span style={{ color: C.success }}>{outputJitter === null ? "n/a" : `${outputJitter.toFixed(1)} px`}</span> cursor,{" "}
           <span style={{ color: C.muted }}>{rawJitter === null ? "n/a" : `${rawJitter.toFixed(1)} px`} raw</span>
         </div>
-        <div style={{ color: C.muted }}>small dot = raw gaze, ring = stabilized cursor</div>
+        <div style={{ color: C.muted }}>small dot = raw gaze, ring = smoothed cursor</div>
       </div>
 
       <div style={{ ...panel, ...mono, bottom: 24, left: 24, minWidth: 260 }}>
@@ -357,7 +297,7 @@ export function App() {
 
       <div style={{ ...panel, bottom: 24, right: 24, maxWidth: 340, color: C.muted, fontSize: "0.85rem", lineHeight: 1.6 }}>
         Look at the box in the middle for 1.5 s to complete a dwell. To compare head compensation, calibrate, then
-        move your head while watching the box with the checkbox on and off. Recenter fixes remaining drift. To compare stability, hold your eyes on one spot and switch off, adaptive and locked while watching the jitter readout. Blink a few times with Blink hold on and off. Accuracy
+        move your head while watching the box with the checkbox on and off. Recenter fixes remaining drift. Open TUNING on the right to change Steadiness and Catch-up speed live: hold your eyes on one spot and watch the jitter readout, then look between targets to feel the lag. Your choices are saved in this browser. Blink a few times with Blink hold on and off. Accuracy
         depends on your camera, lighting and calibration. It has not been verified automatically: check it yourself with a real webcam.
       </div>
 
@@ -402,6 +342,8 @@ export function App() {
         </svg>
         <div style={{ ...mono, color: C.muted, marginTop: "0.5rem" }}>completed: {completions}</div>
       </div>
+
+      <GazeTuningPanel side="right" />
 
       {recentering && (
         <div

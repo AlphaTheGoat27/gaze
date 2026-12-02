@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { GazeEngine, type GazeEngineOptions } from "../src/engine/gaze-engine";
+import { FAST_SMOOTHING_CONFIG } from "../src/test-utils";
 import type { RawGazePoint } from "../src/types";
 
 const OPEN = 0.3;
@@ -77,11 +78,12 @@ describe("blink hold: pointer", () => {
   });
 
   it("lets the pointer follow closed-eye frames when blink hold is off (for comparison)", () => {
-    const e = engine({ config: { stability: "off", smoothingAlpha: 1 } });
+    const e = engine({ config: FAST_SMOOTHING_CONFIG });
     e.setBlinkHold({ enabled: false });
     feed(e, 0, 200, 50, () => [0.5, 0.5, OPEN]);
     feed(e, 250, 300, 50, () => [0.9, 0.1, CLOSED]);
-    expect(e.getState().gaze).toEqual({ x: 0.9, y: 0.1 });
+    expect(e.getState().gaze?.x).toBeCloseTo(0.9, 2);
+    expect(e.getState().gaze?.y).toBeCloseTo(0.1, 2);
     expect(e.getState().eyesClosed).toBe(false);
     feed(e, 350, 400, 50, () => [0.9, 0.1, CLOSED]);
     expect(e.getState().eyesClosed).toBe(true);
@@ -103,7 +105,7 @@ describe("blink hold: dwell", () => {
   });
 
   it("resets the dwell when the blink is not held (comparison)", () => {
-    const e = engine({ config: { dwellDuration: 700, stability: "off", smoothingAlpha: 1 } });
+    const e = engine({ config: { dwellDuration: 700, ...FAST_SMOOTHING_CONFIG } });
     e.setBlinkHold({ enabled: false });
     e.registerRegion(BOX);
     const complete = vi.fn();
@@ -155,24 +157,31 @@ describe("blink hold: dwell", () => {
 });
 
 describe("GazeEngine runtime configuration", () => {
-  it("setConfig switches the smoothing mode and getConfig reports it", () => {
+  it("setConfig changes the tuning values live and getConfig reports them", () => {
     const e = engine();
-    expect(e.getConfig().stability).toBe("locked");
-    e.setConfig({ stability: "off", smoothingAlpha: 1 });
-    expect(e.getConfig()).toMatchObject({ stability: "off", smoothingAlpha: 1 });
+    expect(e.getConfig()).toMatchObject({ minCutoff: 0.4, beta: 1.5, dCutoff: 1 });
+    e.setConfig(FAST_SMOOTHING_CONFIG);
+    expect(e.getConfig()).toMatchObject(FAST_SMOOTHING_CONFIG);
     e.feedRaw(sample(0.2, 0.2, 0, OPEN));
     e.feedRaw(sample(0.7, 0.4, 50, OPEN));
-    expect(e.getState().gaze).toEqual({ x: 0.7, y: 0.4 });
+    expect(e.getState().gaze?.x).toBeCloseTo(0.7, 1);
+    expect(e.getState().gaze?.y).toBeCloseTo(0.4, 1);
   });
 
-  it("publishes the unsmoothed gaze and the lock state", () => {
+  it("clamps out-of-range tuning values", () => {
+    const e = engine({ config: { minCutoff: -5, beta: 1000 } });
+    expect(e.getConfig()).toMatchObject({ minCutoff: 0.05, beta: 20 });
+    e.setConfig({ dCutoff: Number.NaN, medianWindow: 0 });
+    expect(e.getConfig()).toMatchObject({ dCutoff: 1, medianWindow: 1 });
+  });
+
+  it("publishes the unsmoothed gaze", () => {
     const e = engine();
     feed(e, 0, 600, 33, () => [0.5, 0.5, OPEN]);
-    expect(e.getState().isLocked).toBe(true);
     e.feedRaw(sample(0.52, 0.5, 633, OPEN));
     expect(e.getState().rawGaze?.x).toBeCloseTo(0.52);
     expect(e.getState().rawGaze?.y).toBeCloseTo(0.5);
     e.reset();
-    expect(e.getState()).toMatchObject({ rawGaze: null, isLocked: false, eyesClosed: false, eyeOpenness: null });
+    expect(e.getState()).toMatchObject({ rawGaze: null, eyesClosed: false, eyeOpenness: null });
   });
 });

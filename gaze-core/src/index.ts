@@ -9,6 +9,27 @@ export type { GazeEventSubscriber } from "./hooks/useGazeEvents";
 export { useGazeControls } from "./hooks/useGazeControls";
 export type { GazeControls } from "./hooks/useGazeControls";
 export { useHeadPose } from "./hooks/useHeadPose";
+export { useGazeTuning } from "./hooks/useGazeTuning";
+export type { GazeTuning, UseGazeTuningOptions } from "./hooks/useGazeTuning";
+export { GazeTuningPanel } from "./components/GazeTuningPanel";
+export type { GazeTuningPanelProps } from "./components/GazeTuningPanel";
+export {
+  DEFAULT_GAZE_TUNING,
+  GAZE_TUNING_STORAGE_KEY,
+  GAZE_TUNING_SLIDER_RANGES,
+  minCutoffFromSteadiness,
+  steadinessFromMinCutoff,
+  betaFromCatchUp,
+  catchUpFromBeta,
+  dCutoffFromMovementDetection,
+  movementDetectionFromDCutoff,
+  sanitizeGazeTuning,
+  loadGazeTuning,
+  saveGazeTuning,
+  clearGazeTuning,
+} from "./tuning/tuning-settings";
+export type { GazeTuningSettings, GazeTuningStorage } from "./tuning/tuning-settings";
+export { sanitizeGazeConfig, GAZE_CONFIG_LIMITS } from "./processor/sanitize-config";
 export { GazeDebugOverlay } from "./components/GazeDebugOverlay";
 export { CalibrationOverlay } from "./calibration/CalibrationOverlay";
 export type { CalibrationOverlayProps } from "./calibration/CalibrationOverlay";
@@ -35,7 +56,6 @@ export type {
   GazeInputSource,
   GazePoint,
   GazeProcessorConfig,
-  GazeStabilityMode,
   GazeState,
   RawGazePoint,
 } from "./types";

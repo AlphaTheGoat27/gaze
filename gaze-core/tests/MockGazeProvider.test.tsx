@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useGaze } from "@gaze/core";
-import { MockGazeEstimator, MockGazeProvider, emitGazeScript } from "@gaze/core/test-utils";
+import { FAST_SMOOTHING_CONFIG, MockGazeEstimator, MockGazeProvider, emitGazeScript } from "@gaze/core/test-utils";
 
 afterEach(() => {
   cleanup();
@@ -26,10 +26,10 @@ describe("MockGazeProvider", () => {
     render(
       <MockGazeProvider
         intervalMs={100}
-        config={{ smoothingAlpha: 1, stability: "off" }}
+        config={FAST_SMOOTHING_CONFIG}
         script={[
           { x: 0.1, y: 0.5, timestamp: 0 },
-          { x: 0.2, y: 0.5, timestamp: 100 },
+          { x: 0.3, y: 0.5, timestamp: 100 },
           { x: 0.3, y: 0.5, timestamp: 200 },
         ]}
       >
@@ -50,7 +50,7 @@ describe("MockGazeProvider", () => {
 
   it("emitGazeScript() drives every mounted mock provider", async () => {
     render(
-      <MockGazeProvider script={[]} config={{ smoothingAlpha: 1, stability: "off" }}>
+      <MockGazeProvider script={[]} config={FAST_SMOOTHING_CONFIG}>
         <X />
       </MockGazeProvider>,
     );
