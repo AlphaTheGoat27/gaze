@@ -1,13 +1,14 @@
-﻿import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GazeEventManager } from "../src/events/event-manager";
 import { GazeProcessor } from "../src/processor/gaze-processor";
-import { DEFAULT_GAZE_CONFIG, type RawGazePoint } from "../src/types";
+import { DEFAULT_GAZE_CONFIG, type GazeProcessorConfig, type RawGazePoint } from "../src/types";
 
 const raw = (x: number, y: number, timestamp: number, confidence = 1): RawGazePoint => ({ x, y, confidence, timestamp });
 
-function setup(config = {}) {
+/** EMA mode ("off"), the behaviour these tests were written for. Stabilizer tests live in gaze-stabilizer.test.ts. */
+function setup(config: Partial<GazeProcessorConfig> = {}) {
   const events = new GazeEventManager();
-  const processor = new GazeProcessor({ ...DEFAULT_GAZE_CONFIG, ...config }, events);
+  const processor = new GazeProcessor({ ...DEFAULT_GAZE_CONFIG, stability: "off", ...config }, events);
   return { events, processor };
 }
 
@@ -71,7 +72,7 @@ describe("GazeProcessor smoothing", () => {
 
   it("uses a new alpha after setConfig", () => {
     const { processor } = setup();
-    processor.setConfig({ ...DEFAULT_GAZE_CONFIG, smoothingAlpha: 1 });
+    processor.setConfig({ ...DEFAULT_GAZE_CONFIG, stability: "off", smoothingAlpha: 1 });
     processor.process(raw(0, 0, 0));
     expect(processor.process(raw(1, 1, 16))?.x).toBe(1);
   });

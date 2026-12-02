@@ -92,7 +92,7 @@ describe("useDwell", () => {
   it("resets progress when gaze leaves the region before completion", async () => {
     const script = [...hold(0.1, 0.5, 0, 100), ...hold(0.95, 0.5, 150, 400)];
     render(
-      <MockGazeProvider script={script} config={{ smoothingAlpha: 1 }}>
+      <MockGazeProvider script={script} config={{ smoothingAlpha: 1, stability: "off" }}>
         <DwellProbe regions={[LEFT_HALF]} />
       </MockGazeProvider>,
     );

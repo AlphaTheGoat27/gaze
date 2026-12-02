@@ -190,4 +190,14 @@ describe("GazeRuntime", () => {
     await runtime.setInputSource("webcam");
     expect(runtime.isStarted()).toBe(false);
   });
+
+  it("passes blink-hold and processor settings through to the engine", () => {
+    const runtime = new GazeRuntime({ inputSource: "mouse", blinkHold: { graceMs: 1500 }, config: { stability: "adaptive" } });
+    expect(runtime.engine.blink.settings).toMatchObject({ enabled: true, graceMs: 1500 });
+    runtime.setBlinkHold(false);
+    expect(runtime.engine.blink.settings.enabled).toBe(false);
+    runtime.configure({ stability: "locked", lockRadius: 0.04 });
+    expect(runtime.engine.getConfig()).toMatchObject({ stability: "locked", lockRadius: 0.04 });
+    runtime.dispose();
+  });
 });

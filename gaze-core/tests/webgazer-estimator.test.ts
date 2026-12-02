@@ -112,4 +112,19 @@ describe("WebGazerEstimator head pose", () => {
     expect(points).toHaveBeenCalledTimes(3);
     for (const call of points.mock.calls) expect(call[0]).not.toHaveProperty("pose");
   });
+
+  it("attaches the eye openness read from the eyelid landmarks", async () => {
+    const { gazer, estimator, push, points } = setup();
+    let ear = 0.3;
+    Object.assign(gazer, { getTracker: () => ({ getPositions: () => mesh({ ear }) }) });
+    await estimator.start();
+    push({ x: 400, y: 100 });
+    ear = 0.05;
+    push({ x: 400, y: 100 });
+    const samples = points.mock.calls.map((c: unknown[]) => c[0] as { eyeOpenness?: number; pose?: unknown });
+    expect(samples[0]?.eyeOpenness).toBeCloseTo(0.3);
+    expect(samples[1]?.eyeOpenness).toBeCloseTo(0.05);
+    // Without the video canvas there is no pose, but openness still comes through.
+    expect(samples[0]).not.toHaveProperty("pose");
+  });
 });

@@ -12,7 +12,7 @@ const still = (n = 30): HeadFitSample[] => Array.from({ length: n }, () => ({ po
 const raw = (x: number, y: number, timestamp: number, pose?: HeadPose): RawGazePoint => ({ x, y, confidence: 1, timestamp, ...(pose ? { pose } : {}) });
 
 function engine() {
-  return new GazeEngine({ getViewport: viewport, config: { smoothingAlpha: 1 }, headCompensation: { poseSmoothing: 1 } });
+  return new GazeEngine({ getViewport: viewport, config: { smoothingAlpha: 1, stability: "off" }, headCompensation: { poseSmoothing: 1 } });
 }
 
 describe("GazeEngine head compensation", () => {
@@ -71,7 +71,7 @@ function runtimeWith(mock: MockGazeEstimator, wait?: (ms: number) => Promise<voi
     createEstimator: () => mock,
     getViewport: viewport,
     now: () => mock.lastTimestamp,
-    config: { smoothingAlpha: 1 },
+    config: { smoothingAlpha: 1, stability: "off" },
     headCompensation: { poseSmoothing: 1 },
     wait,
   });
@@ -92,7 +92,7 @@ describe("GazeRuntime head compensation", () => {
       createEstimator: () => mock,
       getViewport: viewport,
       now: () => mock.lastTimestamp,
-      config: { smoothingAlpha: 1 },
+      config: { smoothingAlpha: 1, stability: "off" },
       headCompensation: { poseSmoothing: 1 },
       calibration: { grid },
     });

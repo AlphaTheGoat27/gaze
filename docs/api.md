@@ -23,6 +23,8 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 
 > **Head-movement compensation (additions only).** `useGazeControls()` gains `headCompensation`, `setHeadCompensation` and `recenter`. New exports: `useHeadPose`, `DEFAULT_HEAD_COMPENSATION`, `DEFAULT_HEAD_GAINS`, and the types `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult`. `RawGazePoint` gains an optional `pose`. `CalibrationOverlayProps` gains an optional `headMovementHint`. `MockGazeScript` gains an optional `pose`. Nothing was removed or renamed.
 
+> **Stability and blink hold (additions only).** `GazeProcessorConfig` gains `stability` (default `"locked"`), `minCutoff`, `beta`, `dCutoff`, `medianWindow`, `lockRadius`, `lockReleaseRadius`, `lockDuration`, `lockReleaseSamples` and `holdConfidence`. `smoothingAlpha` keeps its default of 0.3 and is used when `stability` is `"off"`. `GazeState` gains `rawGaze`, `isLocked`, `eyesClosed` and `eyeOpenness`. `useGazeControls()` gains `blinkHold`, `setBlinkHold`, `config` and `configure`. `RawGazePoint` and `MockGazeScript` gain an optional `eyeOpenness`. `GazeProvider` `runtimeOptions` accepts `blinkHold`. New exports: `DEFAULT_BLINK_HOLD` and the types `GazeStabilityMode` and `BlinkHoldConfig`. Behaviour change: the default smoothing is now the stabilizer instead of the plain EMA. Pass `config={{ stability: "off" }}` for the old behaviour. Nothing was removed or renamed.
+
 ---
 
 ## Exports at a glance
@@ -42,7 +44,8 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 | `DEFAULT_GAZE_CONFIG` | const | Default `GazeProcessorConfig` |
 | `DEFAULT_HEAD_COMPENSATION` | const | Default `HeadCompensationConfig` |
 | `DEFAULT_HEAD_GAINS` | const | Default pose-to-gaze gains, used until calibration learns its own |
-| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
+| `DEFAULT_BLINK_HOLD` | const | Default `BlinkHoldConfig` |
+| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `GazeStabilityMode`, `BlinkHoldConfig`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
 
 ---
 
@@ -93,6 +96,10 @@ interface GazeState {
   gaze: { x: number; y: number } | null; // normalized 0-1, null when tracking is lost
   confidence: number;                    // 0-1
   isFixating: boolean;
+  rawGaze: { x: number; y: number } | null; // calibrated, head-compensated gaze before smoothing (debug views)
+  isLocked: boolean;                     // pointer held at a lock anchor (stability "locked")
+  eyesClosed: boolean;                   // eyes closed for at least blinkHold.minClosedMs, face still visible
+  eyeOpenness: number | null;            // latest eye aspect ratio, null without a face mesh (mouse, mock)
   dwellProgress: Record<string, number>; // regionId -> 0-1
   isTracking: boolean;
   fps: number;                           // raw samples in the last second
@@ -128,6 +135,13 @@ interface GazeControls {
    * the user looks at the dot. Rejects when tracking is not running or too few samples arrive.
    */
   recenter(target?: GazePoint, options?: RecenterOptions): Promise<RecenterResult>;
+  /** Whether blink hold is on (default true). */
+  blinkHold: boolean;
+  setBlinkHold(enabled: boolean): void;
+  /** Current processor settings, including the stability mode and tuning values. */
+  config: GazeProcessorConfig;
+  /** Change processor settings while running, e.g. configure({ stability: "adaptive", minCutoff: 0.6 }). */
+  configure(config: Partial<GazeProcessorConfig>): void;
 }
 
 interface RecenterOptions {
@@ -291,7 +305,7 @@ useEffect(() => on("gaze:move", ({ x, y }) => flightController.updateGazeInput(x
 
 ```typescript
 type GazeEvent =
-  | "gaze:move"            // payload: { x, y, confidence }   smoothed, normalized
+  | "gaze:move"            // payload: { x, y, confidence }   smoothed, normalized; not emitted for held samples (blink, low confidence)
   | "gaze:fixation"        // payload: { x, y, duration }     normalized, ms
   | "gaze:dwell-start"     // payload: { regionId }
   | "gaze:dwell-progress"  // payload: { regionId, progress } 0-1
@@ -310,15 +324,60 @@ type GazeEventHandler<E extends GazeEvent> = (payload: GazeEventPayload<E>) => v
 Passed to `<GazeProvider config={...}>` to override defaults. `DEFAULT_GAZE_CONFIG` holds the defaults.
 
 ```typescript
+type GazeStabilityMode = "off" | "adaptive" | "locked";
+
 interface GazeProcessorConfig {
-  smoothingAlpha: number;    // EMA alpha, default 0.3 (lower = smoother, more lag)
-  fixationRadius: number;    // pixels, default 40
+  smoothingAlpha: number;    // EMA alpha used when stability is "off", default 0.3 (lower = smoother, more lag)
+  stability: GazeStabilityMode; // default "locked"
+  minCutoff: number;         // Hz, One Euro cutoff while gaze is still, default 0.4 (lower = steadier, laggier)
+  beta: number;              // One Euro cutoff gain per viewport height per second, default 1.5 (higher = less lag on fast moves)
+  dCutoff: number;           // Hz, cutoff of the speed estimate, default 1
+  medianWindow: number;      // samples in the spike-rejecting median, default 5 (1 = off)
+  lockRadius: number;        // fraction of viewport height; lock engages when recent samples stay this tight, default 0.05
+  lockReleaseRadius: number; // fraction of viewport height; lock ends when gaze stays outside this, default 0.1
+  lockDuration: number;      // ms of tight gaze before a lock engages, default 300
+  lockReleaseSamples: number;// samples in a row outside lockReleaseRadius that end a lock, default 2
+  holdConfidence: number;    // adaptive/locked: samples under this (but over minConfidence) hold the position, default 0.2
+  fixationRadius: number;    // pixels, default 40 (a started fixation ends at 1.5x this when stability is on)
   fixationDuration: number;  // ms, default 150
   dwellDuration: number;     // ms, default 700
   trackingTimeout: number;   // ms without a valid sample before gaze:lost, default 500
   minConfidence: number;     // samples below this confidence are ignored, default 0.1
 }
 ```
+
+**Stability modes.**
+
+- `"off"`: the original fixed-alpha EMA (`smoothingAlpha`). Use it to get the pre-stabilizer behaviour.
+- `"adaptive"`: a 5-sample rolling median that drops single-frame spikes, then a One Euro filter. The filter smooths heavily while gaze is slow and lightly while it moves fast.
+- `"locked"` (default): adaptive, plus a fixation lock. After `lockDuration` ms of gaze inside `lockRadius`, the pointer is held at the median of those samples. It ends when `lockReleaseSamples` samples in a row land outside `lockReleaseRadius`, or when the mean of the last 6 samples moves halfway between the two radii (a small, sustained move). While locked the anchor follows slow drift with a 1.5 s time constant.
+
+Radii are fractions of the viewport height, and x is scaled by the aspect ratio, so a radius is the same on-screen distance in every direction and on every screen size. `holdConfidence` samples do not refresh the loss timer, so a stream of only doubtful samples still ends in `gaze:lost`. Change the mode at runtime with `useGazeControls().configure({ stability })`. Tuning values are verified only against scripted noise (see `gaze-core/README.md`, section Stability).
+
+---
+
+## Blink hold
+
+When the eyes close, WebGazer still predicts, but from closed eyelids, so the pointer jumps. `@gaze/core` reads the eye aspect ratio (EAR) from the FaceMesh eyelid landmarks on every frame. While the eyes are closed, and for 2 frames after they reopen, it holds the pointer, emits no `gaze:move`, and keeps tracking alive so dwell keeps counting against the held position. It is on by default. Configure it through `<GazeProvider runtimeOptions={{ blinkHold: { ... } }}>`.
+
+```typescript
+interface BlinkHoldConfig {
+  enabled: boolean;          // default true; detection (eyesClosed, eyeOpenness) still runs when false
+  closeThreshold: number;    // EAR under this = closed, default 0.18
+  openThreshold: number;     // closed eyes reopen only above this (hysteresis), default 0.22
+  minClosedMs: number;       // ms of closure before GazeState.eyesClosed turns true, default 60
+  reopenSkipSamples: number; // frames still held after reopening, default 2
+  graceMs: number;           // longest closure the hold covers, default 1000
+}
+```
+
+Behaviour:
+
+- **Closure up to `graceMs`.** The pointer stays still, `isTracking` stays true, and an in-progress dwell keeps counting. A 300 ms blink does not delay a 700 ms (FIND) or 2 000 ms (JUDGE) dwell.
+- **Closure longer than `graceMs`.** `gaze:lost` fires and in-progress dwell progress resets to 0, whatever `dwellTrackingLoss` says. This way a long eye closure never counts toward JUDGE's 2 000 ms. Reopening restores tracking at once.
+- **Face lost** (no samples). Unchanged: `gaze:lost` fires `trackingTimeout` (500 ms) after the last sample, even mid-blink.
+- Closed-eye frames are not passed to calibration.
+- Mouse input and scripts without `eyeOpenness` never trigger the hold.
 
 ---
 
@@ -361,7 +420,7 @@ interface CalibrationUiState {
 
 ```typescript
 interface GazePoint { x: number; y: number }
-interface RawGazePoint { x: number; y: number; confidence: number; timestamp: number; pose?: HeadPose }
+interface RawGazePoint { x: number; y: number; confidence: number; timestamp: number; pose?: HeadPose; eyeOpenness?: number }
 type GazeInputSource = "webcam" | "mouse";
 type CameraStatus = "idle" | "requesting" | "active" | "denied" | "error" | "disconnected";
 type CalibrationStatus = "idle" | "running" | "complete" | "failed";
@@ -385,6 +444,7 @@ interface MockGazeScript {
   timestamp: number;    // ms; also drives the engine clock
   confidence?: number;  // default 1
   pose?: HeadPose;      // head pose for this step, to test head compensation without a camera
+  eyeOpenness?: number; // eye aspect ratio for this step (0.3 open, 0.05 closed), to test blink hold
 }
 
 interface MockGazeProviderProps {
@@ -403,7 +463,7 @@ function emitGazeScript(script: MockGazeScript[], target?: MockGazeEstimator): v
 class MockGazeEstimator { /* ... */ }
 ```
 
-`MockGazeProvider` reports `cameraStatus: "active"` and `calibrationStatus: "complete"` with quality `"good"`. It never touches a camera.
+`MockGazeProvider` reports `cameraStatus: "active"` and `calibrationStatus: "complete"` with quality `"good"`. It never touches a camera. The default stabilizer runs on scripted gaze too. A held point comes out unchanged, but a jump takes a few samples to arrive. Pass `config={{ stability: "off", smoothingAlpha: 1 }}` when a test needs every step to come through exactly.
 
 ```tsx
 render(

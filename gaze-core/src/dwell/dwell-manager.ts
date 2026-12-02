@@ -1,4 +1,4 @@
-﻿import type { GazeEventManager } from "../events/event-manager";
+import type { GazeEventManager } from "../events/event-manager";
 import type { DwellRegion, GazePoint } from "../types";
 
 export interface DwellManagerOptions {
@@ -104,6 +104,11 @@ export class DwellManager {
         this.events.emit("gaze:dwell-complete", { regionId: s.region.id });
       }
     }
+  }
+
+  /** Clear every in-progress dwell (used when a long eye closure ends a blink hold). */
+  resetProgress(): void {
+    for (const s of this.states.values()) this.resetState(s);
   }
 
   private resetState(s: RegionState): void {

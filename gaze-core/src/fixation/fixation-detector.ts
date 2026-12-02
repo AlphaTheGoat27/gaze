@@ -1,4 +1,4 @@
-﻿import type { GazePoint } from "../types";
+import type { GazePoint } from "../types";
 
 export interface FixationResult {
   x: number;
@@ -7,7 +7,11 @@ export interface FixationResult {
   duration: number;
 }
 
-/** Works in pixels. A fixation starts once gaze stays within `radius` of its anchor for `duration` ms. */
+/**
+ * Works in pixels. A fixation starts once gaze stays within `radius` of its anchor for `duration` ms.
+ * Once it has started it ends only when gaze leaves `releaseRadius` (default: `radius`), so small
+ * jitter at the edge of the radius does not end and restart it.
+ */
 export class FixationDetector {
   private anchor: GazePoint | null = null;
   private startedAt = 0;
@@ -16,20 +20,23 @@ export class FixationDetector {
   constructor(
     private radius: number,
     private duration: number,
+    private releaseRadius: number = radius,
   ) {}
 
   get isFixating(): boolean {
     return this.fixating;
   }
 
-  configure(radius: number, duration: number): void {
+  configure(radius: number, duration: number, releaseRadius: number = radius): void {
     this.radius = radius;
     this.duration = duration;
+    this.releaseRadius = releaseRadius;
   }
 
   /** Returns a result only on the sample where a fixation begins. */
   update(point: GazePoint, now: number): FixationResult | null {
-    if (this.anchor === null || Math.hypot(point.x - this.anchor.x, point.y - this.anchor.y) > this.radius) {
+    const limit = this.fixating ? Math.max(this.radius, this.releaseRadius) : this.radius;
+    if (this.anchor === null || Math.hypot(point.x - this.anchor.x, point.y - this.anchor.y) > limit) {
       this.anchor = { ...point };
       this.startedAt = now;
       this.fixating = false;

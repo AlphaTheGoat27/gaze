@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { FixationDetector } from "../src/fixation/fixation-detector";
 
 describe("FixationDetector", () => {
@@ -46,6 +46,23 @@ describe("FixationDetector", () => {
     expect(d.update({ x: 10, y: 0 }, 100)).toBeNull();
     d.update({ x: 10, y: 0 }, 160);
     d.reset();
+    expect(d.isFixating).toBe(false);
+  });
+
+  it("keeps a fixation while gaze stays inside the larger release radius", () => {
+    const d = new FixationDetector(40, 100, 60);
+    d.update({ x: 0, y: 0 }, 0);
+    expect(d.update({ x: 0, y: 0 }, 150)).not.toBeNull();
+    expect(d.update({ x: 50, y: 0 }, 200)).toBeNull();
+    expect(d.isFixating).toBe(true);
+    d.update({ x: 70, y: 0 }, 250);
+    expect(d.isFixating).toBe(false);
+  });
+
+  it("starts a fixation only inside the entry radius", () => {
+    const d = new FixationDetector(40, 100, 60);
+    d.update({ x: 0, y: 0 }, 0);
+    d.update({ x: 50, y: 0 }, 150);
     expect(d.isFixating).toBe(false);
   });
 });

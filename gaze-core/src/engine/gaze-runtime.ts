@@ -1,3 +1,4 @@
+import type { BlinkHoldConfig } from "../blink/blink-detector";
 import { CalibrationFailedError, CalibrationManager, type CalibrationOptions } from "../calibration/calibration-manager";
 import { CameraManager } from "../camera/camera-manager";
 import type { GazeEstimator } from "../estimator/gaze-estimator";
@@ -22,6 +23,8 @@ export interface GazeRuntimeOptions {
   dwellTrackingLoss?: "pause" | "reset";
   /** Head-movement compensation settings (enabled by default). */
   headCompensation?: Partial<HeadCompensationConfig>;
+  /** Blink / eyes-closed hold settings (enabled by default). */
+  blinkHold?: Partial<BlinkHoldConfig>;
   /** Replaces setTimeout for the recenter waits (tests). */
   wait?: (ms: number) => Promise<void>;
 }
@@ -86,6 +89,7 @@ export class GazeRuntime {
       dwellCooldown: options.dwellCooldown,
       dwellTrackingLoss: options.dwellTrackingLoss,
       headCompensation: options.headCompensation,
+      blinkHold: options.blinkHold,
     });
     this.calibration = new CalibrationManager({
       ...options.calibration,
@@ -168,8 +172,18 @@ export class GazeRuntime {
     this.engine.head.setEnabled(enabled);
   }
 
+  /** Turn blink hold on or off (for A/B comparison). */
+  setBlinkHold(enabled: boolean): void {
+    this.engine.setBlinkHold({ enabled });
+  }
+
+  /** Change processor settings (stability mode and tuning) while running. */
+  configure(config: Partial<GazeProcessorConfig>): void {
+    this.engine.setConfig(config);
+  }
+
   /**
-   * One-point drift correction. The caller shows a dot at 	arget (default: screen centre) and the user
+   * One-point drift correction. The caller shows a dot at `target` (default: screen centre) and the user
    * looks at it. After settleMs the runtime averages sampleMs of gaze, stores the offset to the target
    * and takes the current head pose as the new reference pose. Rejects when tracking is not running or
    * too few samples arrive. Mouse input has nothing to correct and resolves with a zero offset.

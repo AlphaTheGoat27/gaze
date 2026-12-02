@@ -16,7 +16,7 @@ describe("GazeEngine", () => {
   });
 
   it("publishes smoothed gaze, confidence and fps for each accepted sample", () => {
-    const e = engine({ config: { smoothingAlpha: 0.5 } });
+    const e = engine({ config: { smoothingAlpha: 0.5, stability: "off" } });
     const listener = vi.fn();
     e.subscribe(listener);
     e.feedRaw(raw(0.2, 0.2, 0, 0.8));
@@ -123,7 +123,7 @@ describe("GazeEngine", () => {
   });
 
   it("lets a region fire again after exit and re-entry once the cooldown is lowered", () => {
-    const e = engine({ config: { dwellDuration: 100 }, dwellCooldown: 5000 });
+    const e = engine({ config: { dwellDuration: 100, stability: "off" }, dwellCooldown: 5000 });
     e.setDwellOptions({ cooldown: 0 });
     e.setDwellOptions({});
     const complete = vi.fn();

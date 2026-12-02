@@ -15,6 +15,8 @@ export type { CalibrationOverlayProps } from "./calibration/CalibrationOverlay";
 export { CalibrationFailedError } from "./calibration/calibration-manager";
 export type { CalibrationUiState } from "./calibration/calibration-manager";
 export { DEFAULT_GAZE_CONFIG } from "./types";
+export { DEFAULT_BLINK_HOLD } from "./blink/blink-detector";
+export type { BlinkHoldConfig } from "./blink/blink-detector";
 export { DEFAULT_HEAD_COMPENSATION, DEFAULT_HEAD_GAINS } from "./head/head-compensator";
 export type { HeadCompensationConfig, HeadGains, HeadStatus } from "./head/head-compensator";
 export type { HeadPose, HeadPoseDelta } from "./head/head-pose";
@@ -33,6 +35,7 @@ export type {
   GazeInputSource,
   GazePoint,
   GazeProcessorConfig,
+  GazeStabilityMode,
   GazeState,
   RawGazePoint,
 } from "./types";

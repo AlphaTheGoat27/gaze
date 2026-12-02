@@ -26,7 +26,7 @@ describe("MockGazeProvider", () => {
     render(
       <MockGazeProvider
         intervalMs={100}
-        config={{ smoothingAlpha: 1 }}
+        config={{ smoothingAlpha: 1, stability: "off" }}
         script={[
           { x: 0.1, y: 0.5, timestamp: 0 },
           { x: 0.2, y: 0.5, timestamp: 100 },
@@ -50,7 +50,7 @@ describe("MockGazeProvider", () => {
 
   it("emitGazeScript() drives every mounted mock provider", async () => {
     render(
-      <MockGazeProvider script={[]} config={{ smoothingAlpha: 1 }}>
+      <MockGazeProvider script={[]} config={{ smoothingAlpha: 1, stability: "off" }}>
         <X />
       </MockGazeProvider>,
     );

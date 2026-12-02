@@ -14,6 +14,8 @@ export interface MockGazeScript {
   confidence?: number;
   /** head pose for this step, to exercise head compensation without a camera */
   pose?: HeadPose;
+  /** eye aspect ratio for this step (about 0.3 open, 0.05 closed), to exercise blink hold without a camera */
+  eyeOpenness?: number;
 }
 
 const active = new Set<MockGazeEstimator>();
@@ -34,7 +36,14 @@ export class MockGazeEstimator extends BaseEstimator {
   }
 
   emit(step: MockGazeScript): void {
-    const point: RawGazePoint = { x: step.x, y: step.y, confidence: step.confidence ?? 1, timestamp: step.timestamp, ...(step.pose ? { pose: step.pose } : {}) };
+    const point: RawGazePoint = {
+      x: step.x,
+      y: step.y,
+      confidence: step.confidence ?? 1,
+      timestamp: step.timestamp,
+      ...(step.pose ? { pose: step.pose } : {}),
+      ...(step.eyeOpenness !== undefined ? { eyeOpenness: step.eyeOpenness } : {}),
+    };
     this.lastTimestamp = step.timestamp;
     this.emitRaw(point);
   }

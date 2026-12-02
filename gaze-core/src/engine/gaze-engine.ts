@@ -1,3 +1,4 @@
+import { BlinkDetector, DEFAULT_BLINK_HOLD, type BlinkHoldConfig } from "../blink/blink-detector";
 import { GazeEventManager } from "../events/event-manager";
 import { DwellManager } from "../dwell/dwell-manager";
 import { FixationDetector } from "../fixation/fixation-detector";
@@ -21,7 +22,12 @@ export interface GazeEngineOptions {
   dwellTrackingLoss?: "pause" | "reset";
   /** Head-movement compensation settings. See HeadCompensationConfig. */
   headCompensation?: Partial<HeadCompensationConfig>;
+  /** Blink / eyes-closed hold settings. See BlinkHoldConfig. */
+  blinkHold?: Partial<BlinkHoldConfig>;
 }
+
+/** Fixation release radius as a multiple of fixationRadius when stabilization is on. */
+const FIXATION_RELEASE_FACTOR = 1.5;
 
 /** Mean calibrated gaze (before head compensation) and mean head pose over a capture window. */
 export interface RecenterCapture {
@@ -37,6 +43,10 @@ const INITIAL_STATE: GazeState = {
   gaze: null,
   confidence: 0,
   isFixating: false,
+  rawGaze: null,
+  isLocked: false,
+  eyesClosed: false,
+  eyeOpenness: null,
   dwellProgress: {},
   isTracking: false,
   fps: 0,
@@ -50,13 +60,15 @@ const defaultViewport = (): { width: number; height: number } => ({
 });
 
 /**
- * Framework-free pipeline: raw -> calibration mapping -> processor (EMA, loss) -> fixation -> dwell -> events.
+ * Framework-free pipeline: raw -> blink check -> calibration mapping -> head compensation -> processor
+ * (stabilizer or EMA, loss) -> fixation -> dwell -> events.
  * Feed it with feedRaw() and call tick() about every 100 ms.
  */
 export class GazeEngine {
   readonly events = new GazeEventManager();
   readonly head: HeadCompensator;
-  private readonly config: GazeProcessorConfig;
+  readonly blink: BlinkDetector;
+  private config: GazeProcessorConfig;
   private readonly processor: GazeProcessor;
   private readonly fixation: FixationDetector;
   private readonly dwell: DwellManager;
@@ -73,7 +85,8 @@ export class GazeEngine {
     this.getViewport = options.getViewport ?? defaultViewport;
     this.head = new HeadCompensator(options.headCompensation);
     this.processor = new GazeProcessor(this.config, this.events);
-    this.fixation = new FixationDetector(this.config.fixationRadius, this.config.fixationDuration);
+    this.blink = new BlinkDetector({ ...DEFAULT_BLINK_HOLD, ...options.blinkHold });
+    this.fixation = new FixationDetector(this.config.fixationRadius, this.config.fixationDuration, this.fixationRelease());
     this.dwell = new DwellManager(this.events, {
       defaultDuration: this.config.dwellDuration,
       cooldown: options.dwellCooldown ?? 1000,
@@ -114,6 +127,25 @@ export class GazeEngine {
     };
   }
 
+  /** Current processor settings. */
+  getConfig = (): GazeProcessorConfig => this.config;
+
+  /** Change processor settings at runtime (smoothing mode, tuning values, fixation, dwell default). */
+  setConfig(partial: Partial<GazeProcessorConfig>): void {
+    this.config = { ...this.config, ...partial };
+    this.processor.setConfig(this.config);
+    this.fixation.configure(this.config.fixationRadius, this.config.fixationDuration, this.fixationRelease());
+    this.dwell.configure({ defaultDuration: this.config.dwellDuration });
+    this.state = { ...this.state, isLocked: this.processor.isLocked };
+    this.notify();
+  }
+
+  /** Change blink-hold settings at runtime. */
+  setBlinkHold(partial: Partial<BlinkHoldConfig>): void {
+    this.blink.configure(partial);
+    this.notify();
+  }
+
   setMapping(mapping: AffineMapping | null): void {
     this.mapping = mapping;
   }
@@ -150,11 +182,18 @@ export class GazeEngine {
   }
 
   feedRaw(raw: RawGazePoint): void {
-    for (const l of [...this.rawListeners]) l(raw);
     this.recordFrame(raw.timestamp);
     // A long silent gap is a loss: pause dwell/fixation before this sample resumes them.
     this.processor.tick(raw.timestamp);
     this.syncTracking(raw.timestamp);
+    const blink = this.blink.update(raw.eyeOpenness, raw.timestamp);
+    const eyes = { eyesClosed: blink.eyesClosed, eyeOpenness: raw.eyeOpenness ?? null };
+    if (blink.hold) {
+      this.holdForBlink(raw.timestamp, blink.overGrace, eyes);
+      return;
+    }
+    // Closed-eye frames are never forwarded, so calibration does not learn from them.
+    for (const l of [...this.rawListeners]) l(raw);
     const mapped = this.mapping ? { ...raw, ...applyMapping(this.mapping, raw) } : raw;
     for (const c of this.captures) {
       c.points.push({ x: mapped.x, y: mapped.y });
@@ -164,14 +203,14 @@ export class GazeEngine {
     const comp = this.head.compensate({ x: mapped.x, y: mapped.y }, raw.pose);
     const compensated: RawGazePoint = { ...mapped, ...comp.point, confidence: mapped.confidence * comp.confidenceFactor };
     const wasTracking = this.processor.isTracking;
-    const smoothed = this.processor.process(compensated);
+    const { width, height } = this.getViewport();
+    const smoothed = this.processor.process(compensated, height > 0 ? width / height : 1);
     if (!smoothed) {
       this.syncTracking(raw.timestamp);
-      this.state = { ...this.state, fps: this.fps(raw.timestamp) };
+      this.state = { ...this.state, ...eyes, isLocked: this.processor.isLocked, fps: this.fps(raw.timestamp) };
       this.notify();
       return;
     }
-    const { width, height } = this.getViewport();
     const px = { x: smoothed.x * width, y: smoothed.y * height };
     if (!wasTracking) this.fixation.reset();
     const fix = this.fixation.update(px, raw.timestamp);
@@ -181,7 +220,10 @@ export class GazeEngine {
     this.dwell.update(px, raw.timestamp, true);
     this.state = {
       ...this.state,
+      ...eyes,
       gaze: smoothed,
+      rawGaze: { x: Math.min(1, Math.max(0, compensated.x)), y: Math.min(1, Math.max(0, compensated.y)) },
+      isLocked: this.processor.isLocked,
       confidence: this.processor.confidence,
       isFixating: this.fixation.isFixating,
       dwellProgress: this.dwell.progress,
@@ -205,8 +247,20 @@ export class GazeEngine {
   reset(): void {
     this.processor.reset();
     this.fixation.reset();
+    this.blink.reset();
     this.frameTimes = [];
-    this.state = { ...this.state, gaze: null, confidence: 0, isFixating: false, isTracking: false, fps: 0 };
+    this.state = {
+      ...this.state,
+      gaze: null,
+      rawGaze: null,
+      isLocked: false,
+      eyesClosed: false,
+      eyeOpenness: null,
+      confidence: 0,
+      isFixating: false,
+      isTracking: false,
+      fps: 0,
+    };
     this.dwell.update(null, 0, false);
     this.notify();
   }
@@ -215,8 +269,40 @@ export class GazeEngine {
     if (this.processor.isTracking || !this.state.isTracking) return;
     this.fixation.reset();
     this.dwell.update(null, now, false);
-    this.state = { ...this.state, gaze: null, confidence: 0, isFixating: false, isTracking: false, dwellProgress: this.dwell.progress };
+    this.state = {
+      ...this.state,
+      gaze: null,
+      rawGaze: null,
+      isLocked: false,
+      confidence: 0,
+      isFixating: false,
+      isTracking: false,
+      dwellProgress: this.dwell.progress,
+    };
     this.notify();
+  }
+
+  /**
+   * Eyes closed or just reopening: keep the pointer where it was and let dwell keep counting against it.
+   * Past the grace period this becomes a tracking loss, and in-progress dwell resets.
+   */
+  private holdForBlink(now: number, overGrace: boolean, eyes: Pick<GazeState, "eyesClosed" | "eyeOpenness">): void {
+    if (overGrace && this.processor.isTracking) {
+      this.dwell.resetProgress();
+      this.processor.forceLost(now);
+      this.syncTracking(now);
+    }
+    const held = overGrace ? null : this.processor.hold(now);
+    if (held) {
+      const { width, height } = this.getViewport();
+      this.dwell.update({ x: held.x * width, y: held.y * height }, now, true);
+    }
+    this.state = { ...this.state, ...eyes, dwellProgress: this.dwell.progress, fps: this.fps(now) };
+    this.notify();
+  }
+
+  private fixationRelease(): number {
+    return this.config.stability === "off" ? this.config.fixationRadius : this.config.fixationRadius * FIXATION_RELEASE_FACTOR;
   }
 
   private publishDwell(): void {

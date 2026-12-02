@@ -1,4 +1,5 @@
-﻿import { estimateHeadPose, type FaceLandmarks, type HeadPose } from "../head/head-pose";
+import { eyeAspectRatio } from "../blink/blink-detector";
+import { estimateHeadPose, type FaceLandmarks, type HeadPose } from "../head/head-pose";
 import { BaseEstimator } from "./gaze-estimator";
 
 /** The subset of the WebGazer API used here. Typed locally because WebGazer ships no types. */
@@ -77,20 +78,28 @@ export class WebGazerEstimator extends BaseEstimator {
     if (!this.running || !data) return;
     const { width, height } = this.getViewport();
     if (width <= 0 || height <= 0) return;
-    const pose = this.readPose();
-    this.emitRaw({ x: data.x / width, y: data.y / height, confidence: 1, timestamp: this.now(), ...(pose ? { pose } : {}) });
+    const { pose, eyeOpenness } = this.readFace();
+    this.emitRaw({
+      x: data.x / width,
+      y: data.y / height,
+      confidence: 1,
+      timestamp: this.now(),
+      ...(pose ? { pose } : {}),
+      ...(eyeOpenness !== null ? { eyeOpenness } : {}),
+    });
   }
 
-  /** Head pose of the frame WebGazer just processed. Landmarks are read in place and never kept. */
-  private readPose(): HeadPose | null {
+  /** Head pose and eye openness of the frame WebGazer just processed. Landmarks are read in place and never kept. */
+  private readFace(): { pose: HeadPose | null; eyeOpenness: number | null } {
     try {
       const landmarks = this.gazer?.getTracker?.()?.getPositions?.();
+      if (!landmarks) return { pose: null, eyeOpenness: null };
       const canvas = this.gazer?.getVideoElementCanvas?.();
-      if (!landmarks || !canvas) return null;
-      return estimateHeadPose(landmarks, { width: canvas.width, height: canvas.height });
+      const pose = canvas ? estimateHeadPose(landmarks, { width: canvas.width, height: canvas.height }) : null;
+      return { pose, eyeOpenness: eyeAspectRatio(landmarks) };
     } catch {
-      // Pose is optional. A tracker without landmarks must not stop gaze output.
-      return null;
+      // Pose and openness are optional. A tracker without landmarks must not stop gaze output.
+      return { pose: null, eyeOpenness: null };
     }
   }
 
