@@ -8,7 +8,7 @@
 
 ## Overview
 
-FIND is a visual-search game. A list of target objects appears on-screen. The player locates each target within a detailed scene using their eyes, selecting objects by dwelling on them for 700 ms. It demonstrates gaze-based target selection.
+FIND is a visual-search game. A list of target objects appears on-screen. The player locates each target within a detailed scene using their eyes, selecting objects by dwelling on them for 800 ms. It demonstrates gaze-based target selection.
 
 ---
 
@@ -20,7 +20,7 @@ FIND is a visual-search game. A list of target objects appears on-screen. The pl
 4. Target list displays on the left panel.
 5. Scene image displays in the main area.
 6. Player scans the scene with their eyes.
-7. Dwell 700 ms on an object → selection attempt.
+7. Dwell 800 ms on an object → selection attempt.
 8. Correct → object highlighted, removed from target list, score increases.
 9. Incorrect → brief negative feedback, no score change.
 10. All targets found or timer expires → results screen.
@@ -38,7 +38,7 @@ interface FindScene {
   description: string;
   timeLimit: number;         // seconds
   difficulty: "easy" | "medium" | "hard";
-  backgroundImage: string;   // path to SVG or image asset
+  backgroundImage: string;   // path to the PNG scene image
   objects: FindObject[];
 }
 
@@ -52,7 +52,7 @@ interface FindObject {
     width: number;
     height: number;
   };
-  svgElementId?: string;     // ID of the SVG element for highlight
+  region: { x: number; y: number; width: number; height: number }; // normalized 0..1 overlay region
   hint?: string;             // optional hint text
 }
 ```
@@ -61,33 +61,7 @@ interface FindObject {
 
 ## MVP Scenes
 
-All scene background images and object graphics are **SVGs created specifically for FIND**. No external stock images are required for MVP.
-
-### Scene 1: Street Market
-
-A busy outdoor market. SVG illustration, vibrant colours.
-
-Targets (5 objects to find):
-- Red umbrella (market stall canopy corner).
-- Brass key (hanging from a vendor hook).
-- Yellow backpack (on a customer's back).
-- Blue bicycle (leaning against a stall).
-- Orange cat (sitting on a crate).
-
-Distractors (8 objects): green umbrella, black bag, red hat, grey bicycle, dog, basket of apples, newspaper stand, purple scarf.
-
-### Scene 2: Library Interior
-
-A detailed library with shelves, furniture, and visitors. SVG illustration, muted academic palette.
-
-Targets (5 objects to find):
-- Globe (on a reading desk).
-- Magnifying glass (on a shelf).
-- Pocket watch (on the floor).
-- Red book (spine visible on a shelf).
-- Owl figurine (on top of a bookcase).
-
-Distractors (8 objects): green book, lamp, chair, plant, newspaper, spectacles, inkwell, statuette.
+Scenes are PNG images in `find/public/scenes/` with invisible overlay regions. The shipped scenes are Beach Day (`beach`), The Bedroom (`room`) and The Office (`office`). The office has 6 targets and 7 distractors. No external stock images are required for MVP.
 
 ---
 
@@ -95,9 +69,9 @@ Distractors (8 objects): green book, lamp, chair, plant, newspaper, spectacles, 
 
 ### Dwell Selection
 
-- Default dwell duration: **700 ms** (configurable via Gaze Core `dwellDuration`).
+- Default dwell duration: **800 ms** (configurable via Gaze Core `dwellDuration`).
 - A circular progress ring appears around the gaze point while dwelling.
-- Leaving the region before 700 ms resets the ring.
+- Leaving the region before 800 ms resets the ring.
 - Tracking loss pauses the timer (ring freezes, does not reset).
 - Each object can only be successfully collected once.
 
@@ -131,10 +105,10 @@ The panel must not cover any interactable scene region.
 ## Scene Canvas
 
 - Occupies the right portion of the screen (viewport minus the target list panel).
-- SVG rendered inline or as an `<img>` with known dimensions.
+- PNG scene image with known dimensions, with invisible overlay regions positioned from the normalized `region` values.
 - Dwell regions are invisible overlays positioned using the `region` data from the scene JSON.
 - Gaze cursor: small semi-transparent circle following the smoothed gaze position.
-- Object highlight: when gaze enters a region, its SVG element (if present) receives a subtle glow CSS class.
+- Object highlight: when gaze enters a region, its overlay region receives a subtle colour wash CSS class.
 
 ---
 
@@ -163,7 +137,7 @@ Shows:
 - Incorrect attempts.
 - Time taken.
 - Final score.
-- Optional: gaze path visualisation (render recorded smoothed gaze points as a trail SVG overlay on a thumbnail of the scene).
+- Optional: gaze path visualisation (render recorded smoothed gaze points as a trail overlay on a thumbnail of the scene).
 - Buttons: **Play Again**, **Next Scene**, **Main Menu**.
 
 ---
@@ -199,14 +173,13 @@ find/
 
 ---
 
-## SVG Asset Guidelines
+## PNG Asset Guidelines
 
-- Each scene background is a single SVG file in `find/public/scenes/`.
-- Objects of interest must have unique `id` attributes matching `svgElementId` in the JSON.
-- Minimum object region size: 48 × 48 px at 1 280 × 800 reference resolution (to allow gaze hit).
+- Each scene background is a single PNG file in `find/public/scenes/`.
+- Objects of interest are invisible overlay regions defined in the scene JSON as normalized `region` values.
+- Minimum object region size: 48 x 48 px at 1 280 x 800 reference resolution (to allow gaze hit).
 - Distractor objects must visually resemble targets enough to require real scanning.
 - Colour palette: vivid, high contrast against background.
-- SVGs should be optimised (run through SVGO) before commit.
 
 ---
 
@@ -214,7 +187,7 @@ find/
 
 - [ ] At least two scenes are playable end-to-end.
 - [ ] Target list updates when an object is found.
-- [ ] Correct objects register on 700 ms dwell.
+- [ ] Correct objects register on 800 ms dwell.
 - [ ] Incorrect objects are rejected with feedback.
 - [ ] Leaving a region resets the dwell timer.
 - [ ] Tracking loss pauses the dwell timer.

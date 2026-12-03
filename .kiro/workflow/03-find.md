@@ -16,7 +16,7 @@ The scenes in `find/public/scenes/` (`beach.png`, `room.png`, `office.png`) are 
 4. **Annotate `office.json`.** `find/scenes/office.json` has an empty `objects` array. View `office.png`, list its objects, and write at least 5 targets and 6 distractors with hints and tight regions.
 5. **Scene canvas** (`components/SceneCanvas.tsx`) with the image, invisible overlays, and a `DwellCursor` (24 px gaze cursor and 48 px progress ring).
 6. **Target list panel** (220 px, left). Found targets get a check mark and strikethrough. It never covers the scene.
-7. **Game hook** (`hooks/useFindGame.ts`, state machine) and `hooks/useDwellRegions.ts`, which registers regions with `@gaze/core` using a 700 ms `dwellDuration` from config (not hardcoded in components). Correct selection: highlight, mark found, score `100 x (1 + timeRemainingRatio)`. Wrong object: brief shake, no score change. Each object can be collected once. Tracking loss pauses the dwell.
+7. **Game hook** (`hooks/useFindGame.ts`, state machine) and `hooks/useDwellRegions.ts`, which registers regions with `@gaze/core` using a 800 ms `dwellDuration` from config (not hardcoded in components). Correct selection: highlight, mark found, score `100 x (1 + timeRemainingRatio)`. Wrong object: brief shake, no score change. Each object can be collected once. Tracking loss pauses the dwell.
 8. **Timer**, round end on expiry, and a **results screen** (objects found, incorrect attempts, time, score, play again, next scene). Add the optional gaze path overlay if time allows.
 9. **Mouse fallback.** Hovering stands in for gaze, and the same dwell logic applies via a local pointer source that feeds `@gaze/core`'s region API (or a click-to-select mode if core has no pointer source; note it in `HANDOFF.md`).
 
@@ -30,7 +30,7 @@ The scenes in `find/public/scenes/` (`beach.png`, `room.png`, `office.png`) are 
 
 - `useFindGame`: correct find updates state and score, incorrect find changes nothing, no double collection, timer expiry ends the round, score math.
 - Region data: every region is within 0 to 1 and large enough, every target has a label, every scene has at least 5 targets.
-- A Playwright flow using `MockGazeProvider`: dwell on each target for 700 ms or more, confirm the list updates and the results screen shows the right score; leaving early resets progress.
+- A Playwright flow using `MockGazeProvider`: dwell on each target for 800 ms or more, confirm the list updates and the results screen shows the right score; leaving early resets progress.
 
 ## Done when
 

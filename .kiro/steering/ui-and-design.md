@@ -76,19 +76,18 @@ Owned by `@gaze/core`. Design requirements:
 - CSS: Tailwind utility classes only. No inline `style` objects except for dynamic values (e.g. `style={{ transform: \`translate(${x}px, ${y}px)\` }}`).
 - Animations that require keyframes go in the application's `globals.css`, named descriptively (`@keyframes dwell-complete-pulse`).
 
-## SVG assets (FIND and JUDGE scenes)
+## Scene assets (FIND and JUDGE)
 
-- All scene backgrounds are SVGs in `public/scenes/` (FIND) and `public/scenarios/` (JUDGE).
-- Viewbox: `0 0 1280 800` (16:10, matches the reference resolution).
-- Interactive object elements carry `id` attributes matching the scene/scenario JSON.
-- SVGs are rendered as inline React components using SVGR, not as `<img>` tags, so elements can receive CSS classes for highlight effects.
-- Optimise with SVGO before commit. Target < 200 KB per scene.
+- All scenes are PNG images in `public/scenes/` (FIND) and `public/scenarios/` (JUDGE), with invisible overlay regions on top. Overlay regions come from the normalized `region` values in the scene/scenario JSON.
+- Aspect ratio follows the PNG; region coordinates are normalized 0..1 of the image, so any display size works.
+- Highlights are CSS colour washes on the overlay regions.
+- Keep each PNG reasonably small (target < 1 MB).
 
 ## Application-specific design notes
 
 **FLIGHT**
 - CesiumJS fills the full viewport. All React overlays are absolutely positioned on top.
-- HUD: minimal — altitude (bottom left), speed (bottom right), score (top right), checkpoint count (top left).
+- HUD: minimal — altitude (bottom left), score (top right), checkpoint count (top left).
 - Minimap: bottom-right, rounded corners (`rounded-xl`), `ring-1 ring-white/20`, slight backdrop blur.
 
 **FIND**

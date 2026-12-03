@@ -17,11 +17,11 @@ JUDGE is an educational simulation using predefined labels. It is not a real thr
 3. **Verify and fix every region.** Open each PNG, compare it with the regions in `airport.json`, `road.json` and `workplace.json`, and correct the coordinates so each region tightly covers its object (at least 60 by 60 px for dangers at the reference resolution). Regions were first estimated by eye and are probably off. Also review the labels: some objects marked as dangers or as safe may be debatable (for example the red alert light, the hardhat on the shelf, the worker without a hardhat). Keep clear, defensible ground truth and write a one-line explanation for each danger. Every scenario needs at least 2 dangers and 3 safe objects.
 4. **Scenario canvas** (`components/SceneCanvas.tsx`) with the image, invisible overlays, and a `GazeCursor`.
 5. **Progress ring** (`components/ProgressRing.tsx`). SVG arc with `stroke-dashoffset`, amber while filling, green flash at completion, never fully covers the object. Shows the two-second countdown.
-6. **Game hook** (`hooks/useJudgeGame.ts`, state machine) and `hooks/useDangerRegions.ts`, which registers only danger regions for the ring and registers safe regions as non-scoring. The dwell duration is exactly 2000 ms, set through `@gaze/core` config and not changeable by the player. Leaving the region or losing tracking resets progress to zero. Each danger scores exactly one point. Safe objects never score and show no ring.
+6. **Game hook** (`hooks/useJudgeGame.ts`, state machine) and `hooks/useDangerRegions.ts`, which registers only danger regions for the ring and registers safe regions as non-scoring. The dwell duration is exactly 800 ms, set through `@gaze/core` config and not changeable by the player. Leaving the region or losing tracking resets progress to zero. Each danger scores exactly one point. Safe objects never score and show no ring.
 7. **On detection:** green flash, `Danger: <label>` overlay, explanation panel for 3 seconds, an entry in the danger log (bottom-left).
 8. **HUD** (scenario name, found over total, countdown), no target list before detection, time bonus `max(0, floor((timeLimit - elapsedSeconds) / 5))`.
 9. **Results screen** that shows found dangers with explanations, reveals missed dangers with explanations, time, final score, play again, next scenario.
-10. **Mouse fallback** that feeds the same dwell logic so the 2000 ms rule applies to hovering too.
+10. **Mouse fallback** that feeds the same dwell logic so the 800 ms rule applies to hovering too.
 
 ## Rules
 
@@ -30,10 +30,10 @@ JUDGE is an educational simulation using predefined labels. It is not a real thr
 
 ## Tests
 
-- `useJudgeGame`: 2000 ms of dwell on a danger gives one point, a second dwell on the same danger gives none, a safe object never scores, leaving at 1999 ms resets, tracking loss resets, timer expiry ends the round, score and time bonus math.
+- `useJudgeGame`: 800 ms of dwell on a danger gives one point, a second dwell on the same danger gives none, a safe object never scores, leaving at 1999 ms resets, tracking loss resets, timer expiry ends the round, score and time bonus math.
 - `ProgressRing`: correct `stroke-dashoffset` for progress 0, 0.5 and 1.
 - Region data: every region is within 0 to 1 and large enough, ids are unique, every danger has an explanation.
-- A Playwright flow using `MockGazeProvider`: dwell on each danger for 2000 ms or more and confirm the results; dwell on a safe object for 3000 ms and confirm no score.
+- A Playwright flow using `MockGazeProvider`: dwell on each danger for 800 ms or more and confirm the results; dwell on a safe object for 3000 ms and confirm no score.
 
 ## Done when
 

@@ -64,7 +64,7 @@ Each application follows the same internal shape:
 - `game/` or `scenes/` or `scenarios/` — domain logic (pure TypeScript, no React).
 - `hooks/` — React hooks that connect Gaze Core events to application state.
 - `tests/` — Vitest unit tests and Playwright E2E tests.
-- `public/` — static assets (SVGs, models, images).
+- `public/` — static assets (PNG scenes, models, images).
 
 ## State management
 
@@ -75,8 +75,8 @@ No global state library for MVP. Use React context (provided by `GazeProvider` f
 | Application | Rendering |
 |---|---|
 | FLIGHT | CesiumJS canvas (full viewport) + React overlay for HUD |
-| FIND | Inline SVG + React for target list and cursor |
-| JUDGE | Inline SVG + React for HUD and progress ring |
+| FIND | PNG scene + invisible overlay regions + React for target list and cursor |
+| JUDGE | PNG scenario + invisible overlay regions + React for HUD and progress ring |
 
 Gaze cursor and dwell overlays are always rendered in React, positioned with CSS `position: fixed` over the canvas or scene. Never render game state inside the CesiumJS or SVG layer directly if it can be React instead.
 

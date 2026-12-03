@@ -21,8 +21,8 @@ JUDGE is a visual threat-recognition game. The player scans a detailed scene, id
 5. Timer starts.
 6. Player scans the scene.
 7. Gaze enters a danger zone → progress ring appears.
-8. Player holds gaze for 2 000 ms → danger confirmed, point awarded.
-9. Gaze leaves before 2 000 ms → progress ring resets.
+8. Player holds gaze for 800 ms → danger confirmed, point awarded.
+9. Gaze leaves before 800 ms → progress ring resets.
 10. All dangers found or timer expires → results screen.
 
 ---
@@ -39,7 +39,7 @@ interface JudgeScenario {
   description: string;       // brief situation brief shown to the player
   timeLimit: number;         // seconds
   difficulty: "easy" | "medium" | "hard";
-  backgroundImage: string;   // SVG asset path
+  backgroundImage: string;   // PNG scenario image path
   objects: JudgeObject[];
 }
 
@@ -53,7 +53,7 @@ interface JudgeObject {
     width: number;
     height: number;
   };
-  svgElementId?: string;
+  region: { x: number; y: number; width: number; height: number }; // normalized 0..1 overlay region
   explanation: string;       // shown after detection: why it's dangerous
 }
 ```
@@ -62,11 +62,11 @@ interface JudgeObject {
 
 ## MVP Scenarios
 
-All scene backgrounds are **SVGs created specifically for JUDGE**.
+All scene backgrounds are **PNG images created specifically for JUDGE**, with invisible overlay regions.
 
 ### Scenario 1: Airport Security Checkpoint
 
-SVG: busy airport departure hall, security lane visible.
+PNG: busy airport departure hall, security lane visible.
 
 Dangers (3):
 - **Unattended bag** — a bag sitting alone by a pillar with no person nearby.
@@ -77,7 +77,7 @@ Safe objects (6): rolling suitcase with owner, security officer, information des
 
 ### Scenario 2: Workplace Safety (Construction Site Office)
 
-SVG: a site office and adjacent work area.
+PNG: a site office and adjacent work area.
 
 Dangers (3):
 - **Exposed electrical wiring** — wires hanging from an open junction box.
@@ -92,13 +92,13 @@ Safe objects (6): filing cabinet (closed), hardhat on a hook, whiteboard with sa
 
 ### Dwell Requirement
 
-- Required dwell: **2 000 ms** (fixed, not configurable by the player).
-- Configured via Gaze Core `dwellDuration: 2000`.
+- Required dwell: **800 ms** (the user decided 800 ms for every app; not configurable by the player).
+- Configured via Gaze Core `dwellDuration: 800`.
 
 ### Progress Ring
 
 - Appears when gaze enters a danger region.
-- Circular arc fills clockwise over 2 000 ms.
+- Circular arc fills clockwise over 800 ms.
 - Ring colour: amber while filling, green flash on completion.
 - Ring must not fully obscure the object behind it.
 - Rendered as an SVG `<circle>` with `stroke-dashoffset` animation.
@@ -170,7 +170,7 @@ judge/
 │       └── layout.tsx
 ├── components/
 │   ├── JudgeApp.tsx              # top-level orchestrator
-│   ├── SceneCanvas.tsx           # background SVG + region overlays
+│   ├── SceneCanvas.tsx           # background PNG + region overlays
 │   ├── ProgressRing.tsx          # SVG arc progress indicator
 │   ├── DetectionLabel.tsx        # "⚠ label" overlay
 │   ├── ExplanationPanel.tsx      # bottom explanation text
@@ -192,9 +192,9 @@ judge/
 
 ---
 
-## SVG Asset Guidelines
+## PNG Asset Guidelines
 
-- Each scenario background is a single SVG in `judge/public/scenarios/`.
+- Each scenario background is a single PNG in `judge/public/scenarios/`.
 - Dangerous objects must have `id` attributes matching `svgElementId` in the JSON.
 - Danger regions should be visually present but not obviously labelled in the artwork.
 - Safe objects should require real scanning to dismiss.

@@ -274,7 +274,7 @@ Preferred approach: a static `index.html` at the repo root is not suitable for N
 Landing page content:
 - **GAZE** heading + tagline.
 - Three application cards (FLIGHT, FIND, JUDGE), each linking to its Netlify URL.
-- Each card: name, one-line description, SVG preview illustration.
+- Each card: name, one-line description, preview image.
 
 ---
 

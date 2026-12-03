@@ -172,7 +172,7 @@ flight/
 │   ├── Minimap.tsx            # bottom-right globe thumbnail
 │   ├── Airplane.tsx           # GLTF model + animation controller
 │   ├── Checkpoint.tsx         # individual checkpoint ring
-│   ├── HUD.tsx                # score, altitude, speed overlay
+│   ├── HUD.tsx                # checkpoints, score, altitude overlay
 │   ├── TrackingLostOverlay.tsx
 │   └── ResultsScreen.tsx
 ├── game/

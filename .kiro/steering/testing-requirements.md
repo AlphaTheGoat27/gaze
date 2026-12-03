@@ -42,7 +42,7 @@ Gaze Core unit tests must run without a webcam. Use a mock `RawGazePoint` source
 
 | Module | What to test |
 |---|---|
-| `hooks/useJudgeGame.ts` | Danger dwell completes → one point, no second point; safe object → no point; leaving before 2 000 ms resets |
+| `hooks/useJudgeGame.ts` | Danger dwell completes → one point, no second point; safe object → no point; leaving before 800 ms resets |
 | `components/ProgressRing.tsx` | Renders correct `stroke-dashoffset` for given progress value |
 
 ## Mocking the webcam and gaze
@@ -80,7 +80,7 @@ Minimum E2E coverage per application:
 
 **JUDGE**
 - Full scenario play-through: all dangers detected.
-- Safe object: no point awarded when gaze dwells on a safe object for 2 000+ ms.
+- Safe object: no point awarded when gaze dwells on a safe object for 800+ ms.
 
 **FLIGHT**
 - Airplane responds to left/right/up/down gaze offsets.

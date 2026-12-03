@@ -318,7 +318,7 @@ interface CalibrationResult {
 Set the timings through the provider:
 
 ```tsx
-<GazeProvider runtimeOptions={{ calibration: { pointDurationMs: 3000, settleMs: 600 } }}>
+<GazeProvider runtimeOptions={{ calibration: { pointDurationMs: 2000, settleMs: 400 } }}>
 ```
 
 `calibration` takes `CalibrationOptions`: `pointDurationMs` (total time per dot, including settle), `settleMs`, `sampleMs` (sampling time, ignored when `pointDurationMs` is set), `minSamplesPerPoint` (default 5), `maxExtraMsPerPoint` (extra time for a dot with too few samples, runtime default 10 000; 0 fails the run at that dot instead), `trainWithoutSamples` (runtime default: on when a camera is used), `grid`, `pollMs` and `cameraPosition` (a function returning the `CameraPosition`; the runtime passes the engine's `config.cameraPosition`). In mouse mode `start()` resolves with `"good"` right away and shows no overlay. `reset()` cancels a running calibration quietly and goes back to `"idle"`; its `start()` promise rejects with `CalibrationFailedError("Calibration cancelled")`. `cancel()` does the same but ends as `"failed"` with code `"cancelled"`.

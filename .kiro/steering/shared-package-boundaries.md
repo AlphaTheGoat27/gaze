@@ -25,7 +25,7 @@ If it touches the webcam, landmarks, gaze coordinates, calibration, smoothing, d
 - Scene definitions, object regions, target lists.
 - Scenario definitions, danger labels, explanations.
 - CesiumJS integration.
-- SVG scene rendering.
+- Scene rendering (PNG scenes and overlay regions).
 - Application scoring logic.
 - Application UI components.
 - Application routing.

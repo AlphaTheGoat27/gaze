@@ -76,9 +76,9 @@ GazeProcessor  ─────────────────────�
 
 **FLIGHT** — CesiumJS owns the full viewport canvas. React overlays (HUD, minimap, calibration) are rendered as `position: fixed` elements above the canvas. The flight controller translates `gaze:move` events into heading/pitch deltas every animation frame.
 
-**FIND** — The scene background is an inline SVG rendered by SVGR. Dwell regions are invisible `<div>` overlays positioned with `position: absolute`. The gaze cursor and progress ring are `position: fixed` React components drawn above the scene.
+**FIND** — The scene background is a PNG image. Dwell regions are invisible `<div>` overlays positioned with `position: absolute`. The gaze cursor and progress ring are `position: fixed` React components drawn above the scene.
 
-**JUDGE** — Same structure as FIND. The progress ring for 2-second dwell uses a separate `ProgressRing` component with an SVG arc animation driven by dwell progress events from Gaze Core.
+**JUDGE** — Same structure as FIND. The progress ring for the 800 ms dwell uses a separate `ProgressRing` component with an SVG arc animation driven by dwell progress events from Gaze Core.
 
 ## Minimap (FLIGHT)
 

@@ -11,7 +11,7 @@ The three app agents start only after this step passes, so they all build agains
 3. No internal paths exported. `test-utils` is reachable only through `@gaze/core/test-utils`.
 4. WebGazer is imported only inside `src/estimator/`.
 5. No network calls with frame or landmark data.
-6. `docs/api.md` examples for FIND (700 ms) and JUDGE (2000 ms) dwell configuration work against the real API.
+6. `docs/api.md` examples for FIND and JUDGE (800 ms) dwell configuration work against the real API.
 
 ## Run
 
