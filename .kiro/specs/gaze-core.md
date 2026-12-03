@@ -200,7 +200,8 @@ type GazeEvent =
   | "gaze:dwell-progress" // dwell timer progress (0–1)
   | "gaze:dwell-complete" // dwell threshold reached
   | "gaze:lost"           // tracking lost (camera or confidence)
-  | "gaze:restored";      // tracking resumed
+  | "gaze:restored"       // tracking resumed
+  | "gaze:error";         // camera or tracker failed to start, or the camera was lost (payload: CameraError)
 ```
 
 **Public API:**
