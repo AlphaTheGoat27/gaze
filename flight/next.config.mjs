@@ -12,7 +12,6 @@ const nextConfig = {
   transpilePackages: ["@gaze/core"],
   experimental: { externalDir: true, outputFileTracingRoot: repoRoot },
   eslint: { ignoreDuringBuilds: true },
-  typescript: { ignoreBuildErrors: true },
   webpack(config) {
     config.resolve.alias = { ...config.resolve.alias, webgazer: webgazerBundle };
     config.resolve.fallback = { ...config.resolve.fallback, fs: false, path: false, crypto: false };

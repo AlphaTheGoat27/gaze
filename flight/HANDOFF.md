@@ -18,7 +18,7 @@ None. FLIGHT uses only the frozen API: `GazeProvider`, `useGaze`, `useGazeEvents
 - Checkpoint rings have a fixed size. "Scales with altitude" is not implemented.
 - The minimap shows coordinates as the drop label, not a reverse-geocoded place name (that would need a network call).
 - Terrain collision is not modelled. The plane is only kept between 30 m and 20 000 m.
-- The Playwright flow (`tests/flight.e2e.ts`, page `/e2e`, needs `NEXT_PUBLIC_E2E=1`) has not been run, and is excluded from `tsc` because `@playwright/test` types do not resolve in this sandbox.
+- The Playwright flow (`tests/flight.e2e.ts`, page `/e2e`; the page returns 404 unless `NEXT_PUBLIC_E2E=1` was set at build time, which the Playwright config does for its dev server and production builds do not) has not been run, and is excluded from `tsc` because `@playwright/test` types do not resolve in this sandbox.
 
 ## Controls
 
