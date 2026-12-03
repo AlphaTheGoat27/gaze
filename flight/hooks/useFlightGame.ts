@@ -12,7 +12,6 @@ export type FlightPhase = "start" | "countdown" | "flying" | "results";
 
 export interface HudSnapshot {
   altitude: number;
-  speed: number;
   heading: number;
   elapsed: number;
 }
@@ -59,7 +58,7 @@ const HUD_INTERVAL_MS = 150;
 const TIMEOUT_FACTOR = 2;
 
 function snapshot(state: FlightState, elapsed: number): HudSnapshot {
-  return { altitude: state.altitude, speed: state.speed, heading: state.heading, elapsed };
+  return { altitude: state.altitude, heading: state.heading, elapsed };
 }
 
 export function useFlightGame({ loop, route, phase, runId, inputRef, config = DEFAULT_FLIGHT_CONFIG, onComplete, exposeDebug = false }: Options): FlightGame {

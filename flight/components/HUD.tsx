@@ -10,7 +10,7 @@ interface HudProps {
   toast: string | null;
 }
 
-/** Minimal flight HUD: checkpoints top-left, score top-right, altitude bottom-left, speed bottom-right above the minimap. */
+/** Minimal flight HUD: checkpoints top-left, score top-right, altitude bottom-left. Speed is not shown: it is constant. */
 export function HUD({ hud, score, collectedCount, totalCheckpoints, toast }: HudProps) {
   return (
     <div className="pointer-events-none fixed inset-0 z-20 font-mono text-text-primary">
@@ -31,12 +31,6 @@ export function HUD({ hud, score, collectedCount, totalCheckpoints, toast }: Hud
         <p className="text-xs uppercase tracking-widest text-text-secondary">Altitude</p>
         <p className="text-2xl" data-testid="hud-altitude">
           {Math.round(hud.altitude).toLocaleString("en-US")} m
-        </p>
-      </div>
-      <div className="absolute bottom-[19rem] right-6 text-right">
-        <p className="text-xs uppercase tracking-widest text-text-secondary">Speed</p>
-        <p className="text-2xl" data-testid="hud-speed">
-          {Math.round(hud.speed * 3.6)} km/h
         </p>
       </div>
       {toast ? (

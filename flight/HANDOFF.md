@@ -18,6 +18,8 @@ FLIGHT otherwise uses only the frozen API: `GazeProvider`, `useGaze`, `useGazeEv
 
 ## Known gaps against the spec
 
+- **No speed readout (user request).** The HUD shows checkpoints (top left), score (top right) and altitude (bottom left). The speed readout was removed because speed is constant (250 m/s, shown as 900 km/h) and never changed. `.kiro/specs/flight.md` and `.kiro/steering/ui-and-design.md` still list "speed (bottom right)". The integrator should update both, since FLIGHT agents may only edit `flight/`.
+
 - Checkpoint rings have a fixed size. "Scales with altitude" is not implemented.
 - The minimap shows coordinates as the drop label, not a reverse-geocoded place name (that would need a network call).
 - Terrain collision is not modelled. The plane is only kept between 30 m and 20 000 m.
