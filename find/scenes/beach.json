@@ -11,71 +11,72 @@
       "id": "red-umbrella",
       "label": "Red beach umbrella",
       "isTarget": true,
-      "region": { "x": 0.02, "y": 0.02, "width": 0.38, "height": 0.72 },
-      "hint": "Look upper-left"
+      "region": { "x": 0.016, "y": 0.059, "width": 0.492, "height": 0.239 },
+      "hint": "Big and red, top left"
     },
     {
       "id": "yellow-backpack",
       "label": "Yellow backpack",
       "isTarget": true,
-      "region": { "x": 0.02, "y": 0.38, "width": 0.14, "height": 0.35 },
-      "hint": "On the sand to the left"
+      "region": { "x": 0.052, "y": 0.412, "width": 0.202, "height": 0.291 },
+      "hint": "On the sand, far left"
     },
     {
       "id": "blue-water-bottle",
       "label": "Blue water bottle",
       "isTarget": true,
-      "region": { "x": 0.30, "y": 0.42, "width": 0.07, "height": 0.22 },
-      "hint": "On the towel"
+      "region": { "x": 0.378, "y": 0.488, "width": 0.047, "height": 0.19 },
+      "hint": "Standing on the towel"
     },
     {
       "id": "straw-hat",
       "label": "Straw hat",
       "isTarget": true,
-      "region": { "x": 0.17, "y": 0.60, "width": 0.18, "height": 0.18 },
+      "region": { "x": 0.153, "y": 0.69, "width": 0.226, "height": 0.162 },
       "hint": "Lying on the towel"
+    },
+    {
+      "id": "orange-flip-flops",
+      "label": "Orange flip-flops",
+      "isTarget": true,
+      "region": { "x": 0.555, "y": 0.778, "width": 0.169, "height": 0.141 },
+      "hint": "Near the bottom edge"
     },
     {
       "id": "surfboard",
       "label": "Surfboard",
       "isTarget": false,
-      "region": { "x": 0.82, "y": 0.14, "width": 0.12, "height": 0.72 }
+      "region": { "x": 0.838, "y": 0.19, "width": 0.11, "height": 0.396 }
     },
     {
       "id": "blue-bicycle",
       "label": "Blue bicycle",
       "isTarget": false,
-      "region": { "x": 0.42, "y": 0.18, "width": 0.28, "height": 0.60 }
+      "region": { "x": 0.469, "y": 0.256, "width": 0.331, "height": 0.33 }
     },
     {
       "id": "beach-ball",
       "label": "Purple beach ball",
       "isTarget": false,
-      "region": { "x": 0.60, "y": 0.46, "width": 0.12, "height": 0.18 }
+      "region": { "x": 0.604, "y": 0.543, "width": 0.115, "height": 0.166 }
     },
     {
       "id": "green-cooler",
       "label": "Green cooler box",
       "isTarget": false,
-      "region": { "x": 0.74, "y": 0.46, "width": 0.12, "height": 0.22 }
+      "region": { "x": 0.755, "y": 0.52, "width": 0.155, "height": 0.184 }
     },
     {
       "id": "sunglasses",
       "label": "Sunglasses",
       "isTarget": false,
-      "region": { "x": 0.26, "y": 0.72, "width": 0.09, "height": 0.08 }
-    },
-    {
-      "id": "flip-flops",
-      "label": "Orange flip-flops",
-      "isTarget": false,
-      "region": { "x": 0.54, "y": 0.68, "width": 0.14, "height": 0.14 }
+      "region": { "x": 0.38, "y": 0.825, "width": 0.105, "height": 0.066 }
     },
     {
       "id": "sand-bucket",
       "label": "Red sand bucket",
       "isTarget": false,
-      "region": { "x": 0.86, "y": 0.68, "width": 0.10, "height": 0.22 }
+      "region": { "x": 0.831, "y": 0.668, "width": 0.135, "height": 0.25 }
     }
   ]
 }

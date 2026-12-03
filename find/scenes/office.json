@@ -1,10 +1,24 @@
-﻿{
+{
   "id": "office",
   "name": "The Office",
-  "description": "A cluttered open-plan office. Spot the items hidden among the everyday chaos.",
+  "description": "A cluttered desk by the window. Spot the items hidden among the everyday chaos.",
   "timeLimit": 100,
   "difficulty": "medium",
   "backgroundImage": "/scenes/office.png",
-  "backgroundSize": { "width": 1536, "height": 1024 },
-  "objects": []
+  "backgroundSize": { "width": 1672, "height": 941 },
+  "objects": [
+    { "id": "astronaut-toy", "label": "Astronaut toy", "isTarget": true, "region": { "x": 0.644, "y": 0.386, "width": 0.062, "height": 0.175 }, "hint": "Small and white, beside the laptop" },
+    { "id": "red-cap", "label": "Red baseball cap", "isTarget": true, "region": { "x": 0.72, "y": 0.361, "width": 0.226, "height": 0.251 }, "hint": "On the right side of the desk" },
+    { "id": "rubiks-cube", "label": "Rubik's cube", "isTarget": true, "region": { "x": 0.875, "y": 0.576, "width": 0.101, "height": 0.163 }, "hint": "Right edge of the desk" },
+    { "id": "car-keys", "label": "Car keys", "isTarget": true, "region": { "x": 0.708, "y": 0.744, "width": 0.151, "height": 0.092 }, "hint": "Near the front of the desk" },
+    { "id": "sticky-notes", "label": "Yellow sticky notes", "isTarget": true, "region": { "x": 0.826, "y": 0.828, "width": 0.167, "height": 0.139 }, "hint": "Bottom right corner" },
+    { "id": "coffee-mug", "label": "Good Vibes mug", "isTarget": true, "region": { "x": 0.193, "y": 0.425, "width": 0.114, "height": 0.181 }, "hint": "White, with a smiley face" },
+    { "id": "headphones", "label": "Headphones", "isTarget": false, "region": { "x": 0.014, "y": 0.59, "width": 0.237, "height": 0.215 } },
+    { "id": "phone", "label": "Phone", "isTarget": false, "region": { "x": 0.545, "y": 0.639, "width": 0.185, "height": 0.118 } },
+    { "id": "notebook", "label": "Notebook", "isTarget": false, "region": { "x": 0.273, "y": 0.634, "width": 0.282, "height": 0.221 } },
+    { "id": "laptop", "label": "Laptop", "isTarget": false, "region": { "x": 0.317, "y": 0.199, "width": 0.338, "height": 0.405 } },
+    { "id": "black-bottle", "label": "Black water bottle", "isTarget": false, "region": { "x": 0.138, "y": 0.167, "width": 0.077, "height": 0.396 } },
+    { "id": "pen-cup", "label": "Pen cup", "isTarget": false, "region": { "x": 0.268, "y": 0.308, "width": 0.072, "height": 0.226 } },
+    { "id": "desk-plant", "label": "Potted grass plant", "isTarget": false, "region": { "x": 0.637, "y": 0.188, "width": 0.126, "height": 0.32 } }
+  ]
 }
