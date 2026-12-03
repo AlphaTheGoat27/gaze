@@ -57,6 +57,8 @@ const INITIAL_STATE: GazeState = {
   fps: 0,
   inputSource: "webcam",
   error: null,
+  cameraError: null,
+  faceDetected: false,
 };
 
 const defaultViewport = (): { width: number; height: number } => ({

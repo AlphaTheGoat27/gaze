@@ -57,7 +57,17 @@ describe("useHeadPose and head controls", () => {
   });
 });
 
-const running: CalibrationUiState = { status: "running", quality: null, point: { x: 0.5, y: 0.5 }, pointIndex: 0, totalPoints: 9, result: null };
+const running: CalibrationUiState = {
+  status: "running",
+  phase: "collecting",
+  quality: null,
+  point: { x: 0.5, y: 0.5 },
+  pointIndex: 0,
+  totalPoints: 9,
+  result: null,
+  message: null,
+  failure: null,
+};
 
 describe("CalibrationOverlay head hint", () => {
   it("asks the user to move their head a little by default", () => {

@@ -1,10 +1,12 @@
 import type { BlinkHoldConfig } from "../blink/blink-detector";
 import { CalibrationFailedError, CalibrationManager, type CalibrationOptions } from "../calibration/calibration-manager";
 import { CameraManager } from "../camera/camera-manager";
+import { cameraError, cameraStatusFor, GazeStartError } from "../camera/camera-error";
+import { DiagnosticsLog, type DiagnosticEntry, type DiagnosticSink } from "../diagnostics/diagnostics-log";
 import type { GazeEstimator } from "../estimator/gaze-estimator";
 import { MouseGazeSource } from "../estimator/mouse-source";
 import type { HeadCompensationConfig } from "../head/head-compensator";
-import type { CalibrationResult, GazeInputSource, GazePoint, GazeProcessorConfig } from "../types";
+import type { CalibrationResult, CameraError, GazeInputSource, GazePoint, GazeProcessorConfig } from "../types";
 import { GazeEngine } from "./gaze-engine";
 
 export interface GazeRuntimeOptions {
@@ -27,6 +29,16 @@ export interface GazeRuntimeOptions {
   blinkHold?: Partial<BlinkHoldConfig>;
   /** Replaces setTimeout for the recenter waits (tests). */
   wait?: (ms: number) => Promise<void>;
+  /**
+   * Called for every diagnostics entry (start requested, permission result, face detected, calibration
+   * point N, errors). The log is also kept in memory on `runtime.diagnostics`. Nothing is sent anywhere.
+   */
+  onDiagnostic?: (entry: DiagnosticEntry) => void;
+  /**
+   * Whether calibration waits for a face before the first dot and pauses when the face is lost. Default:
+   * true when a camera is used, false for mock providers without one.
+   */
+  requireFace?: boolean;
 }
 
 export interface RecenterOptions {
@@ -44,30 +56,39 @@ export interface RecenterResult {
   samples: number;
 }
 
-async function defaultCreateEstimator(source: GazeInputSource): Promise<GazeEstimator> {
+async function defaultCreateEstimator(source: GazeInputSource, diagnostics?: DiagnosticSink): Promise<GazeEstimator> {
   if (source === "mouse") return new MouseGazeSource();
   const [{ WebGazerEstimator }, { loadWebGazer }] = await Promise.all([
     import("../estimator/webgazer-estimator"),
     import("../estimator/webgazer-loader"),
   ]);
-  return new WebGazerEstimator({ loader: loadWebGazer });
+  return new WebGazerEstimator({ loader: loadWebGazer, diagnostics });
 }
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** No gaze sample for this long means no face is being tracked. */
+const FACE_STALE_MS = 800;
+
 /** Wires camera, estimator, calibration and engine together. No React in here. */
 export class GazeRuntime {
   readonly engine: GazeEngine;
   readonly camera: CameraManager;
   readonly calibration: CalibrationManager;
+  /** In-memory lifecycle log (start requested, permission, face, calibration points, errors). Never sent anywhere. */
+  readonly diagnostics: DiagnosticsLog;
   private estimator: GazeEstimator | null = null;
   private unsubscribers: Array<() => void> = [];
   private timer: ReturnType<typeof setInterval> | null = null;
   private source: GazeInputSource;
   private started = false;
-  private starting: Promise<void> | null = null;
+  /** Bumped by stop(). A start that finds a newer value was cancelled and cleans up after itself. */
+  private opId = 0;
+  private starting: { id: number; promise: Promise<void> } | null = null;
+  private lastRawAt: number | null = null;
+  private faceSeen = false;
   private readonly useCamera: boolean;
   private readonly createEstimator: (source: GazeInputSource) => GazeEstimator | Promise<GazeEstimator>;
   private readonly now: () => number;
@@ -78,11 +99,14 @@ export class GazeRuntime {
   constructor(options: GazeRuntimeOptions = {}) {
     this.source = options.inputSource ?? "webcam";
     this.useCamera = options.useCamera ?? true;
-    this.createEstimator = options.createEstimator ?? defaultCreateEstimator;
+    this.diagnostics = new DiagnosticsLog({ onEntry: options.onDiagnostic });
+    this.createEstimator = options.createEstimator ?? ((source) => defaultCreateEstimator(source, this.diagnostics.log));
+    const requireFace = options.requireFace ?? (options.useCamera ?? true);
     this.now = options.now ?? (() => performance.now());
     this.tickIntervalMs = options.tickIntervalMs ?? 100;
     this.wait = options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.camera = options.camera ?? new CameraManager();
+    this.camera.setDiagnostics(this.diagnostics.log);
     this.engine = new GazeEngine({
       config: options.config,
       getViewport: options.getViewport,
@@ -94,18 +118,27 @@ export class GazeRuntime {
     this.calibration = new CalibrationManager({
       ...options.calibration,
       train: (t) => this.estimator?.train?.(t.x, t.y),
+      isReady: () => this.started,
+      faceVisible: requireFace ? () => this.faceVisible() : undefined,
+      diagnostics: this.diagnostics.log,
     });
     this.engine.patch({ inputSource: this.source });
 
     this.camera.onStatusChange((status) => {
       this.engine.patch({ cameraStatus: status });
+      this.diagnostics.log("camera", `status ${status}`);
       if (status === "disconnected") {
         this.engine.forceLost(this.now());
         this.stopEstimator();
         this.started = false;
+        this.report(this.camera.error ?? cameraError("disconnected"));
+        this.calibration.abort("camera-stopped");
       }
     });
-    this.engine.onRaw((raw) => this.calibration.addSample(raw));
+    this.engine.onRaw((raw) => {
+      this.lastRawAt = this.now();
+      this.calibration.addSample(raw);
+    });
     this.calibration.events.on("calibration:start", () => {
       this.engine.setMapping(null);
       this.engine.head.reset();
@@ -124,28 +157,49 @@ export class GazeRuntime {
     return this.source;
   }
 
-  /** Starts the camera (webcam source) and the estimator. Never throws: problems land in state.error / cameraStatus. */
+  /**
+   * Starts the camera (webcam source) and the estimator. Never throws: problems land in state.error,
+   * state.cameraError and cameraStatus, and fire "gaze:error". Idempotent: a call while a start is
+   * pending shares it, and a call after stop() waits for the cancelled start to clean up before starting
+   * again (React StrictMode mounts, unmounts and mounts again).
+   */
   start(): Promise<void> {
     if (this.started) return Promise.resolve();
-    if (!this.starting) {
-      this.starting = this.doStart().finally(() => {
-        this.starting = null;
+    if (this.starting && this.starting.id === this.opId) return this.starting.promise;
+    const id = this.opId;
+    const previous = this.starting?.promise ?? Promise.resolve();
+    const promise: Promise<void> = previous
+      .then(() => (this.started || id !== this.opId ? undefined : this.doStart(id)))
+      .finally(() => {
+        if (this.starting?.promise === promise) this.starting = null;
       });
-    }
-    return this.starting;
+    this.starting = { id, promise };
+    return promise;
   }
 
   isStarted(): boolean {
     return this.started;
   }
 
+  /** Whether a face was tracked within the last moments. Always true for mouse input and runtimes without a camera. */
+  faceVisible(): boolean {
+    if (this.source === "mouse" || !this.useCamera) return this.started;
+    return this.started && this.lastRawAt !== null && this.now() - this.lastRawAt <= FACE_STALE_MS;
+  }
+
+  /** Stops tracking and the camera. Safe at any time, including while a start is pending (that start is cancelled). */
   stop(): void {
+    this.opId++;
+    if (this.calibration.status === "running") this.calibration.abort("camera-stopped");
     this.stopEstimator();
     if (this.useCamera) this.camera.stop();
     this.engine.reset();
     this.started = false;
+    this.lastRawAt = null;
+    this.faceSeen = false;
+    this.engine.patch({ faceDetected: false, cameraError: null });
+    this.diagnostics.log("runtime", "stopped");
   }
-
   async setInputSource(source: GazeInputSource): Promise<void> {
     if (source === this.source) return;
     const wasRunning = this.started;
@@ -156,17 +210,33 @@ export class GazeRuntime {
     if (wasRunning) await this.start();
   }
 
-  /** Webcam: runs the 9-point calibration. Mouse: nothing to calibrate, resolves as "good" immediately. */
+  /**
+   * Webcam: starts the camera if needed, waits for a face, then runs the 9-point calibration. Mouse:
+   * nothing to calibrate, resolves as "good" immediately. Any failure leaves calibration status "failed"
+   * with a reason in `calibration.getState().failure`, and rejects with CalibrationFailedError.
+   */
   async startCalibration(): Promise<CalibrationResult> {
     if (this.source === "mouse") {
       this.engine.patch({ calibrationStatus: "complete", calibrationQuality: "good" });
       return { quality: "good", timestamp: this.now() };
     }
+    this.diagnostics.log("calibration", "calibration requested");
+    const preparing = !this.started;
+    if (preparing) this.calibration.setPreparing("Starting camera...");
     await this.start();
-    if (!this.started) throw new CalibrationFailedError(this.engine.getState().error ?? "Camera is not available");
+    if (preparing && this.calibration.getState().phase !== "starting-camera") {
+      // The user cancelled (or tracking was stopped) while the camera was coming up: do not show dots now.
+      const failure = this.calibration.getState().failure;
+      throw new CalibrationFailedError(failure?.message ?? "Calibration cancelled", failure?.code ?? "cancelled");
+    }
+    if (!this.started) {
+      const problem = this.engine.getState().cameraError;
+      const message = problem?.message ?? "The camera isn't running.";
+      this.calibration.abort("not-ready", message, problem?.hint);
+      throw new CalibrationFailedError(message, "not-ready");
+    }
     return this.calibration.start();
   }
-
   /** Turn head-movement compensation on or off (for A/B comparison). */
   setHeadCompensation(enabled: boolean): void {
     this.engine.head.setEnabled(enabled);
@@ -218,27 +288,67 @@ export class GazeRuntime {
     return { offset, samples: capture.count };
   }
 
-  private async doStart(): Promise<void> {
-    this.engine.patch({ error: null });
+  /** Shows a camera or tracker problem: state, "gaze:error" event and diagnostics. */
+  private report(problem: CameraError, detail?: string): void {
+    this.engine.patch({ error: problem.message, cameraError: problem });
+    this.engine.events.emit("gaze:error", problem);
+    this.diagnostics.log("runtime", "error", detail ?? problem.message, problem.code);
+  }
+
+  private async doStart(id: number): Promise<void> {
+    const cancelled = (): boolean => id !== this.opId;
+    this.engine.patch({ error: null, cameraError: null });
+    const secure = typeof window === "undefined" ? "n/a" : String(window.isSecureContext);
+    this.diagnostics.log("runtime", "start requested", `source=${this.source} secureContext=${secure}`);
     try {
       if (this.source === "webcam" && this.useCamera) {
         await this.camera.start();
+        if (cancelled()) return;
         if (this.camera.status !== "active") {
-          const message = this.camera.status === "denied" ? "Camera permission was denied" : "Camera could not be started";
-          this.engine.patch({ error: message });
+          this.report(this.camera.error ?? cameraError("unknown"));
           return;
         }
       }
       const estimator = await this.createEstimator(this.source);
+      if (cancelled()) {
+        estimator.stop();
+        return;
+      }
       this.estimator = estimator;
-      this.unsubscribers.push(estimator.onRawGaze((raw) => this.engine.feedRaw(raw)));
+      this.unsubscribers.push(
+        estimator.onRawGaze((raw) => {
+          if (!this.faceSeen) {
+            this.faceSeen = true;
+            this.diagnostics.log("runtime", "first gaze sample, face detected");
+          }
+          this.engine.feedRaw(raw);
+        }),
+      );
       await estimator.start();
-      this.timer = setInterval(() => this.engine.tick(this.now()), this.tickIntervalMs);
+      if (cancelled()) {
+        this.stopEstimator();
+        return;
+      }
+      this.timer = setInterval(() => this.tick(), this.tickIntervalMs);
       this.started = true;
+      this.engine.patch({ faceDetected: this.source === "mouse" });
+      this.diagnostics.log("runtime", "tracking started");
     } catch (err: unknown) {
       this.stopEstimator();
       if (this.useCamera) this.camera.stop();
-      this.engine.patch({ error: errorMessage(err), cameraStatus: "error" });
+      if (cancelled()) return;
+      const problem = err instanceof GazeStartError ? cameraError(err.code) : cameraError("tracker-start-failed", errorMessage(err));
+      this.engine.patch({ cameraStatus: cameraStatusFor(problem.code) });
+      this.report(problem, errorMessage(err));
+    }
+  }
+
+  private tick(): void {
+    this.engine.tick(this.now());
+    const face = this.faceVisible();
+    if (face !== this.engine.getState().faceDetected) {
+      this.engine.patch({ faceDetected: face });
+      this.diagnostics.log("runtime", face ? "face detected" : "face lost");
     }
   }
 
@@ -249,8 +359,13 @@ export class GazeRuntime {
     }
     for (const off of this.unsubscribers) off();
     this.unsubscribers = [];
-    this.estimator?.stop();
+    const estimator = this.estimator;
     this.estimator = null;
+    try {
+      estimator?.stop();
+    } catch (err: unknown) {
+      // Stopping must always finish: the camera and state are released after this.
+      this.diagnostics.log("estimator", "stop failed", errorMessage(err));
+    }
   }
 }
-

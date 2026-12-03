@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CalibrationOverlay } from "../calibration/CalibrationOverlay";
 import { GazeRuntime, type GazeRuntimeOptions } from "../engine/gaze-runtime";
 import type { GazeProcessorConfig } from "../types";
@@ -47,9 +47,15 @@ export function GazeProvider({
         <CalibrationOverlay
           state={calibrationState}
           onRecalibrate={() => {
-            runtime.calibration.start().catch(() => undefined);
+            // Through the runtime, so a stopped camera is started again before the dots appear.
+            runtime.startCalibration().catch(() => undefined);
           }}
           onClose={() => setOverlayOpen(false)}
+          onCancel={() => {
+            if (runtime.calibration.status === "running") runtime.calibration.cancel();
+            else runtime.calibration.reset();
+            setOverlayOpen(false);
+          }}
         />
       )}
     </GazeContext.Provider>

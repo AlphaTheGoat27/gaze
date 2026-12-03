@@ -36,7 +36,13 @@ export { GazeDebugOverlay } from "./components/GazeDebugOverlay";
 export { CalibrationOverlay } from "./calibration/CalibrationOverlay";
 export type { CalibrationOverlayProps } from "./calibration/CalibrationOverlay";
 export { CalibrationFailedError } from "./calibration/calibration-manager";
-export type { CalibrationUiState } from "./calibration/calibration-manager";
+export type { CalibrationPhase, CalibrationUiState } from "./calibration/calibration-manager";
+export { NoticeBanner } from "./components/NoticeBanner";
+export type { NoticeBannerProps } from "./components/NoticeBanner";
+export { useDiagnostics } from "./hooks/useDiagnostics";
+export type { Diagnostics } from "./hooks/useDiagnostics";
+export { formatDiagnosticEntry } from "./diagnostics/diagnostics-log";
+export type { DiagnosticEntry, DiagnosticSource } from "./diagnostics/diagnostics-log";
 export { DEFAULT_GAZE_CONFIG } from "./types";
 export { DEFAULT_BLINK_HOLD } from "./blink/blink-detector";
 export type { BlinkHoldConfig } from "./blink/blink-detector";
@@ -45,6 +51,10 @@ export type { HeadCompensationConfig, HeadGains, HeadStatus } from "./head/head-
 export type { HeadPose, HeadPoseDelta } from "./head/head-pose";
 export type { RecenterOptions, RecenterResult } from "./engine/gaze-runtime";
 export type {
+  CalibrationFailure,
+  CalibrationFailureCode,
+  CameraError,
+  CameraErrorCode,
   CalibrationQuality,
   CalibrationResult,
   CalibrationStatus,

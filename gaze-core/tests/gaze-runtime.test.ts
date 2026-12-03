@@ -90,7 +90,7 @@ describe("GazeRuntime", () => {
     const runtime = new GazeRuntime({ camera: deniedCamera(), createEstimator: create });
     await runtime.start();
     expect(runtime.isStarted()).toBe(false);
-    expect(runtime.engine.getState()).toMatchObject({ cameraStatus: "denied", error: "Camera permission was denied" });
+    expect(runtime.engine.getState()).toMatchObject({ cameraStatus: "denied", error: "Camera permission was blocked.", cameraError: { code: "permission-denied" } });
     expect(create).not.toHaveBeenCalled();
     await expect(runtime.startCalibration()).rejects.toBeInstanceOf(CalibrationFailedError);
   });
@@ -98,7 +98,7 @@ describe("GazeRuntime", () => {
   it("records a generic error when the camera cannot start", async () => {
     const runtime = new GazeRuntime({ camera: new CameraManager({ getUserMedia: vi.fn().mockRejectedValue(new Error("busy")) }) });
     await runtime.start();
-    expect(runtime.engine.getState()).toMatchObject({ cameraStatus: "error", error: "Camera could not be started" });
+    expect(runtime.engine.getState()).toMatchObject({ cameraStatus: "error", error: "The camera could not be started.", cameraError: { code: "unknown" } });
   });
 
   it("records the estimator error and releases the camera when the estimator fails", async () => {
@@ -112,7 +112,7 @@ describe("GazeRuntime", () => {
     await runtime.start();
     expect(runtime.isStarted()).toBe(false);
     expect(camera.stream).toBeNull();
-    expect(runtime.engine.getState()).toMatchObject({ cameraStatus: "error", error: "WebGazer failed to load" });
+    expect(runtime.engine.getState()).toMatchObject({ cameraStatus: "error", error: "Eye tracking could not start. (WebGazer failed to load)", cameraError: { code: "tracker-start-failed" } });
   });
 
   it("stores non-Error failures as text", async () => {
@@ -123,7 +123,7 @@ describe("GazeRuntime", () => {
       },
     });
     await runtime.start();
-    expect(runtime.engine.getState().error).toBe("boom");
+    expect(runtime.engine.getState().error).toBe("Eye tracking could not start. (boom)");
   });
 
   it("marks tracking lost and stops when the camera disconnects", async () => {

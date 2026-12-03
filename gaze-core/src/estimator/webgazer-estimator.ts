@@ -1,6 +1,8 @@
 import { eyeAspectRatio, eyeAspectRatios } from "../blink/blink-detector";
 import { estimateHeadPose, type FaceLandmarks, type HeadPose } from "../head/head-pose";
 import type { EyeSample } from "../types";
+import { cameraErrorCodeFromName, GazeStartError } from "../camera/camera-error";
+import type { DiagnosticSink } from "../diagnostics/diagnostics-log";
 import { EyeRegression } from "./eye-regression";
 import { BaseEstimator } from "./gaze-estimator";
 
@@ -8,8 +10,12 @@ import { BaseEstimator } from "./gaze-estimator";
 export interface WebGazerLike {
   setRegression(name: string): WebGazerLike;
   setGazeListener(cb: (data: { x: number; y: number } | null, elapsed: number) => void): WebGazerLike;
-  begin(): Promise<unknown> | unknown;
+  /** Opens its own camera stream and starts the loop. Rejects when the camera cannot be opened. */
+  begin(onFail?: () => void): Promise<unknown> | unknown;
+  /** Pauses the loop and removes its elements. Throws when begin() has not built them yet. */
   end(): unknown;
+  /** Stops the camera stream begin() opened. end() does not do this. */
+  stopVideo?(): unknown;
   showVideoPreview?(show: boolean): WebGazerLike;
   showPredictionPoints?(show: boolean): WebGazerLike;
   showFaceOverlay?(show: boolean): WebGazerLike;
@@ -32,6 +38,8 @@ export interface WebGazerEstimatorOptions {
   loader: WebGazerLoader;
   getViewport?: () => { width: number; height: number };
   now?: () => number;
+  /** Records lifecycle events (library loaded, begin finished, errors). */
+  diagnostics?: DiagnosticSink;
 }
 
 interface EyeModels {
@@ -56,6 +64,8 @@ function constructorFor(instance: object): new () => unknown {
   } as unknown as new () => unknown;
 }
 
+const errText = (err: unknown): string => (err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+
 const defaultViewport = (): { width: number; height: number } => ({
   width: typeof window === "undefined" ? 1 : window.innerWidth,
   height: typeof window === "undefined" ? 1 : window.innerHeight,
@@ -65,6 +75,10 @@ const defaultViewport = (): { width: number; height: number } => ({
 export class WebGazerEstimator extends BaseEstimator {
   private gazer: WebGazerLike | null = null;
   private running = false;
+  private starting: Promise<void> | null = null;
+  /** Bumped by stop() and by every start, so a stale start can tell it was cancelled. */
+  private token = 0;
+  private readonly sink: DiagnosticSink | undefined;
   private readonly getViewport: () => { width: number; height: number };
   private readonly now: () => number;
   private readonly loader: WebGazerLoader;
@@ -73,32 +87,90 @@ export class WebGazerEstimator extends BaseEstimator {
   constructor(options: WebGazerEstimatorOptions) {
     super();
     this.loader = options.loader;
+    this.sink = options.diagnostics;
     this.getViewport = options.getViewport ?? defaultViewport;
     this.now = options.now ?? (() => performance.now());
   }
 
-  async start(): Promise<void> {
-    if (this.running) return;
-    const gazer = await this.loader();
-    this.gazer = gazer;
-    this.running = true;
-    gazer.saveDataAcrossSessions?.(false);
-    gazer.setRegression("ridge");
-    this.eyeModels = this.attachEyeModels(gazer);
-    gazer.setGazeListener((data) => this.handle(data));
-    this.hideBuiltInUi(gazer);
-    await gazer.begin();
-    // Some WebGazer versions re-create their preview elements in begin().
-    this.hideBuiltInUi(gazer);
+  /**
+   * Loads and begins WebGazer. Safe to call twice (the second call shares the first) and safe to stop()
+   * while pending: the late begin() is undone as soon as it returns. Failures throw a GazeStartError
+   * whose code says whether the library failed to load, the camera was refused, or begin() failed.
+   */
+  start(): Promise<void> {
+    if (this.running) return Promise.resolve();
+    if (!this.starting) {
+      const promise = this.doStart().finally(() => {
+        if (this.starting === promise) this.starting = null;
+      });
+      this.starting = promise;
+    }
+    return this.starting;
   }
 
   stop(): void {
-    if (!this.running || !this.gazer) return;
+    this.token++;
+    this.starting = null;
+    const gazer = this.gazer;
     this.running = false;
-    this.gazer.end();
     this.gazer = null;
+    if (gazer) this.shutDown(gazer);
   }
 
+  private async doStart(): Promise<void> {
+    const token = ++this.token;
+    let gazer: WebGazerLike;
+    try {
+      gazer = await this.loader();
+    } catch (err: unknown) {
+      this.sink?.("estimator", "WebGazer failed to load", errText(err), "tracker-load-failed");
+      throw new GazeStartError("tracker-load-failed", errText(err));
+    }
+    if (token !== this.token) return;
+    this.sink?.("estimator", "WebGazer loaded");
+    this.gazer = gazer;
+    this.running = true;
+    try {
+      gazer.saveDataAcrossSessions?.(false);
+      gazer.setRegression("ridge");
+      this.eyeModels = this.attachEyeModels(gazer);
+      gazer.setGazeListener((data) => this.handle(data));
+      this.hideBuiltInUi(gazer);
+      await gazer.begin(() => this.sink?.("estimator", "WebGazer could not open the camera"));
+    } catch (err: unknown) {
+      const code = err instanceof Error ? cameraErrorCodeFromName(err.name) : "unknown";
+      const detail = errText(err);
+      if (token === this.token) {
+        this.running = false;
+        this.gazer = null;
+        this.shutDown(gazer);
+      }
+      this.sink?.("estimator", "WebGazer begin() failed", detail, code === "unknown" ? "tracker-start-failed" : code);
+      throw new GazeStartError(code === "unknown" ? "tracker-start-failed" : code, detail);
+    }
+    if (token !== this.token) {
+      // stop() ran while begin() was pending: undo what it just built.
+      this.shutDown(gazer);
+      return;
+    }
+    // Some WebGazer versions re-create their preview elements in begin().
+    this.hideBuiltInUi(gazer);
+    this.sink?.("estimator", "WebGazer started", "waiting for the first face");
+  }
+
+  /** Stops WebGazer's loop, its own camera stream and its elements. Each step can throw before begin() has built them. */
+  private shutDown(gazer: WebGazerLike): void {
+    try {
+      gazer.stopVideo?.();
+    } catch {
+      // stopVideo() throws when begin() never created a stream or its preview elements.
+    }
+    try {
+      gazer.end();
+    } catch {
+      // end() throws when begin() never created its container. Nothing is left to remove.
+    }
+  }
   train(x: number, y: number): void {
     const { width, height } = this.getViewport();
     this.gazer?.recordScreenPosition?.(x * width, y * height, "click");

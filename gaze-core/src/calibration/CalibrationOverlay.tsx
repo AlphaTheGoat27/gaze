@@ -1,10 +1,13 @@
 import type { CSSProperties } from "react";
+import { NoticeBanner } from "../components/NoticeBanner";
 import type { CalibrationUiState } from "./calibration-manager";
 
 export interface CalibrationOverlayProps {
   state: CalibrationUiState;
   onRecalibrate: () => void;
   onClose: () => void;
+  /** Called by the Cancel button (while running and after a failure). Defaults to `onClose`. */
+  onCancel?: () => void;
   /** Show a hint to move the head slightly between dots, which lets calibration learn head compensation. Default true. */
   headMovementHint?: boolean;
 }
@@ -34,15 +37,27 @@ const button: CSSProperties = {
 };
 
 /** Full-screen calibration UI. Owned by @gaze/core; rendered by GazeProvider. */
-export function CalibrationOverlay({ state, onRecalibrate, onClose, headMovementHint = true }: CalibrationOverlayProps) {
-  const { status, point, result } = state;
+export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, headMovementHint = true }: CalibrationOverlayProps) {
+  const { status, point, result, failure, message, phase } = state;
+  const cancel = onCancel ?? onClose;
   const showResult = status === "complete" && result !== null;
+  const preparing = status === "running" && !point;
   return (
     <div role="dialog" aria-modal="true" aria-label="Gaze calibration" style={backdrop}>
       <style>{KEYFRAMES}</style>
       <p style={{ position: "absolute", top: "2rem", width: "100%", textAlign: "center", fontSize: "1.25rem", letterSpacing: "0.1em", margin: 0 }}>
         Look at each dot as it appears
       </p>
+      {preparing && (
+        <div style={{ position: "absolute", top: "40%", width: "100%", textAlign: "center" }}>
+          <p role="status" data-testid="calibration-message" style={{ fontSize: "1.25rem", margin: "0 0 1.5rem" }}>
+            {message ?? (phase === "starting-camera" ? "Starting camera..." : "Looking for your face...")}
+          </p>
+          <button type="button" style={{ ...button, background: "#1e1e30" }} onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      )}
       {status === "running" && point && (
         <>
           <p style={{ position: "absolute", top: "4rem", width: "100%", textAlign: "center", color: "#8080a0", margin: 0 }}>
@@ -53,7 +68,15 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, headMovement
               Keep your eyes on the dot and move your head a little between dots
             </p>
           )}
-          <div data-testid="calibration-dot" style={{ position: "absolute", left: `${point.x * 100}%`, top: `${point.y * 100}%` }}>
+          {phase === "paused" && message && (
+            <div style={{ position: "absolute", top: "8.5rem", width: "100%" }}>
+              <NoticeBanner tone="warning" message={message} />
+            </div>
+          )}
+          <button type="button" style={{ ...button, background: "#1e1e30", position: "absolute", bottom: "1.5rem", left: "50%", transform: "translateX(-50%)" }} onClick={cancel}>
+            Cancel
+          </button>
+          <div data-testid="calibration-dot" style={{ position: "absolute", left: `${point.x * 100}%`, top: `${point.y * 100}%`, opacity: phase === "paused" ? 0.4 : 1 }}>
             <div
               style={{
                 position: "absolute",
@@ -82,14 +105,15 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, headMovement
         </>
       )}
       {status === "failed" && (
-        <div style={{ position: "absolute", top: "40%", width: "100%", textAlign: "center" }}>
-          <p style={{ color: QUALITY_COLOR.poor }}>Calibration failed. Check that the camera can see your face and try again.</p>
-          <button type="button" style={button} onClick={onRecalibrate}>
-            Recalibrate
-          </button>
-          <button type="button" style={{ ...button, background: "#1e1e30" }} onClick={onClose}>
-            Close
-          </button>
+        <div style={{ position: "absolute", top: "35%", width: "100%", padding: "0 1rem", boxSizing: "border-box" }}>
+          <NoticeBanner
+            message={failure?.message ?? "Calibration failed. Check that the camera can see your face and try again."}
+            hint={failure?.hint}
+            actionLabel="Retry"
+            onAction={onRecalibrate}
+            secondaryLabel="Cancel"
+            onSecondary={cancel}
+          />
         </div>
       )}
       {showResult && (

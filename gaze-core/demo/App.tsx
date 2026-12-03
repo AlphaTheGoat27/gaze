@@ -7,10 +7,12 @@ import {
   useGazeEvents,
   useHeadPose,
   GazeTuningPanel,
+  NoticeBanner,
   type CalibrationQuality,
   type DwellRegion,
   type GazePoint,
 } from "@gaze/core";
+import { DiagnosticsPanel } from "./Diagnostics";
 
 // Design tokens from .kiro/steering/ui-and-design.md
 const C = {
@@ -202,6 +204,12 @@ export function App() {
 
   return (
     <>
+      {gaze.cameraError && (
+        <div style={{ position: "fixed", zIndex: 25, top: 110, left: "50%", transform: "translateX(-50%)", width: "min(32rem, calc(100vw - 600px))", minWidth: 280 }}>
+          <NoticeBanner message={gaze.cameraError.message} hint={gaze.cameraError.hint} actionLabel="Try again" onAction={() => void controls.start()} />
+        </div>
+      )}
+      <DiagnosticsPanel />
       <div style={{ ...panel, top: 24, left: 24, display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap", maxWidth: "calc(100vw - 220px)" }}>
         <strong style={{ letterSpacing: "0.2em", fontWeight: 300, marginRight: "0.5rem" }}>GAZE CORE LIVE TEST</strong>
         <button type="button" style={button} onClick={() => void controls.start()}>

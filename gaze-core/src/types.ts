@@ -52,7 +52,39 @@ export type CameraStatus =
   | "error"
   | "disconnected";
 
+/** Why the camera or tracker is not working. Each code has its own plain-language message and fix. */
+export type CameraErrorCode =
+  | "permission-denied"
+  | "no-camera"
+  | "camera-in-use"
+  | "constraints"
+  | "insecure-context"
+  | "unsupported"
+  | "tracker-load-failed"
+  | "tracker-start-failed"
+  | "disconnected"
+  | "unknown";
+
+/** A camera or tracker problem the user can read and act on. */
+export interface CameraError {
+  code: CameraErrorCode;
+  /** What went wrong, in plain language. */
+  message: string;
+  /** What the user can try. */
+  hint: string;
+}
+
 export type CalibrationStatus = "idle" | "running" | "complete" | "failed";
+
+/** Why a calibration ended without a result. */
+export type CalibrationFailureCode = "not-ready" | "no-face" | "camera-stopped" | "too-few-samples" | "cancelled" | "error";
+
+export interface CalibrationFailure {
+  code: CalibrationFailureCode;
+  message: string;
+  /** What the user can try. */
+  hint: string;
+}
 export type CalibrationQuality = "poor" | "acceptable" | "good";
 
 export interface CalibrationResult {
@@ -120,6 +152,10 @@ export interface GazeState {
   inputSource: GazeInputSource;
   /** last start-up error message, null when none */
   error: string | null;
+  /** Structured form of `error` (code, message, fix) for camera and tracker problems. null when there is none. */
+  cameraError: CameraError | null;
+  /** A face has been seen in the last moments (webcam input). Always true while mouse input runs. */
+  faceDetected: boolean;
 }
 
 export interface DwellRegion {
@@ -153,6 +189,8 @@ export interface GazeEventPayloadMap {
   "gaze:dwell-complete": { regionId: string };
   "gaze:lost": { timestamp: number };
   "gaze:restored": { timestamp: number };
+  /** Camera or tracker start-up failed, or the camera was lost. The same data is in `GazeState.cameraError`. */
+  "gaze:error": CameraError;
 }
 
 export type GazeEvent = keyof GazeEventPayloadMap;

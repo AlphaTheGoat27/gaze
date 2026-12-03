@@ -46,7 +46,10 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 | `GazeTuningPanel` | component | Collapsible side panel for the user tuning, plain-language labels |
 | `GazeDebugOverlay` | component | Developer overlay: cursor, status, dwell readout |
 | `CalibrationOverlay` | component | The calibration UI (`GazeProvider` already renders it) |
-| `CalibrationFailedError` | class | Rejection type of `useCalibration().start()` |
+| `CalibrationFailedError` | class | Rejection type of `useCalibration().start()`. Has a `code` (`CalibrationFailureCode`) |
+| `useDiagnostics` | hook | In-memory log of start-up and calibration events, with a copy-ready text form |
+| `NoticeBanner` | component | Message box with a suggested fix and a retry button. The calibration overlay uses it; apps can too |
+| `formatDiagnosticEntry` | function | One `DiagnosticEntry` as a text line |
 | `DEFAULT_GAZE_CONFIG` | const | Default `GazeProcessorConfig` |
 | `DEFAULT_HEAD_COMPENSATION` | const | Default `HeadCompensationConfig` |
 | `DEFAULT_HEAD_GAINS` | const | Default pose-to-gaze gains, used until calibration learns its own |
@@ -59,7 +62,7 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 | `sanitizeGazeConfig`, `GAZE_CONFIG_LIMITS` | function, const | Clamp smoothing values into their valid ranges and reject an unknown `eyeMode` |
 | `EyeFusion`, `DEFAULT_EYE_FUSION` | class, const | The pure fusion stage that turns the two eye estimates into one point. Usable on its own and in tests |
 | `EYE_MODES`, `isEyeMode`, `EYE_MODE_OPTIONS` | const, function, const | The four eye modes, a type guard, and the panel's labels |
-| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `EyeMode`, `EyeSide`, `EyeSample`, `DrivingEye`, `EyeFusionConfig`, `EyeFusionResult`, `BlinkHoldConfig`, `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
+| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `EyeMode`, `EyeSide`, `EyeSample`, `DrivingEye`, `EyeFusionConfig`, `EyeFusionResult`, `BlinkHoldConfig`, `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CalibrationPhase`, `CalibrationFailure`, `CalibrationFailureCode`, `CameraError`, `CameraErrorCode`, `DiagnosticEntry`, `DiagnosticSource`, `Diagnostics`, `NoticeBannerProps`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
 
 ---
 
@@ -120,9 +123,35 @@ interface GazeState {
   isTracking: boolean;
   fps: number;                           // raw samples in the last second
   inputSource: GazeInputSource;          // "webcam" | "mouse"
-  error: string | null;                  // last start-up error, e.g. "Camera permission was denied"
+  error: string | null;                  // last start-up error message, e.g. "Camera permission was blocked."
+  cameraError: CameraError | null;       // the same problem with a code and a suggested fix. null when there is none
+  faceDetected: boolean;                 // a face was tracked in the last ~0.8 s (webcam). true while mouse input runs
 }
+
+interface CameraError {
+  code: CameraErrorCode;
+  message: string;                       // plain language, safe to show
+  hint: string;                          // what the user can try
+}
+type CameraErrorCode =
+  | "permission-denied" | "no-camera" | "camera-in-use" | "constraints" | "insecure-context"
+  | "unsupported" | "tracker-load-failed" | "tracker-start-failed" | "disconnected" | "unknown";
 ```
+
+| `cameraError.code` | Cause | `cameraStatus` |
+|---|---|---|
+| `permission-denied` | `NotAllowedError`: the user or browser blocked the camera | `denied` |
+| `insecure-context` | `SecurityError` or a page that is not https or localhost | `denied` |
+| `no-camera` | `NotFoundError`: no webcam | `error` |
+| `camera-in-use` | `NotReadableError` or `AbortError`: another app or tab holds the camera | `error` |
+| `constraints` | `OverconstrainedError`: the camera cannot meet the video settings | `error` |
+| `unsupported` | The browser has no `getUserMedia` | `error` |
+| `tracker-load-failed` | The WebGazer code could not be loaded | `error` |
+| `tracker-start-failed` | WebGazer failed to begin for another reason | `error` |
+| `disconnected` | The camera was unplugged or its track ended while running | `disconnected` |
+| `unknown` | Anything else; the browser text is added to the message | `error` |
+
+A start-up problem also fires the `gaze:error` event (payload `CameraError`). `start()` never throws.
 
 `gaze.x` and `gaze.y` are normalized 0 to 1 relative to the viewport (0,0 is top-left, 1,1 is bottom-right).
 
@@ -235,10 +264,23 @@ function useCalibration(): CalibrationControls;
 interface CalibrationControls {
   status: CalibrationStatus;
   quality: CalibrationQuality | null;
+  /** Finer than `status`: "starting-camera", "waiting-for-face", "collecting", "paused" (face lost), "complete", "failed", "idle". */
+  phase: CalibrationPhase;
+  /** Why the last run failed. null unless `status` is "failed". */
+  failure: CalibrationFailure | null;
   /** Opens the calibration overlay and resolves when all points are done. Rejects with CalibrationFailedError. */
   start(): Promise<CalibrationResult>;
   reset(): void;
+  /** Cancels a running calibration. It ends as "failed" with code "cancelled" and the overlay closes. */
+  cancel(): void;
 }
+
+interface CalibrationFailure {
+  code: CalibrationFailureCode;
+  message: string;   // for example "We can't see your face. Check lighting and that your camera isn't covered."
+  hint: string;
+}
+type CalibrationFailureCode = "not-ready" | "no-face" | "camera-stopped" | "too-few-samples" | "cancelled" | "error";
 
 type CalibrationStatus = "idle" | "running" | "complete" | "failed";
 type CalibrationQuality = "poor" | "acceptable" | "good";
@@ -251,7 +293,7 @@ interface CalibrationResult {
 }
 ```
 
-`start()` starts the camera if needed. Each point settles for 500 ms, then samples for 1 500 ms. A poor fit is reported but not applied. In mouse mode `start()` resolves with `"good"` right away and shows no overlay. `reset()` cancels a running calibration, and its `start()` promise rejects with `CalibrationFailedError("Calibration cancelled")`.
+`start()` starts the camera if needed and waits for it. The overlay first says "Starting camera..." and then "Looking for your face...", and the first dot appears only once a face is tracked (up to 10 s, then the run fails with `no-face`). If the face is lost during a dot, calibration pauses on that dot with a message and continues when the face returns (up to 8 s, then it fails with `no-face`). A calibration never disappears silently: every abort ends as `status: "failed"` with a `failure` (no camera, no face, camera stopped, too few samples at point N, cancelled, unexpected error), and the overlay stays open showing the reason with Retry and Cancel buttons. `start()` also rejects with `CalibrationFailedError`, which has the same `code`. Each point settles for 500 ms, then samples for 1 500 ms. A poor fit is reported but not applied. In mouse mode `start()` resolves with `"good"` right away and shows no overlay. `reset()` cancels a running calibration quietly and goes back to `"idle"`; its `start()` promise rejects with `CalibrationFailedError("Calibration cancelled")`. `cancel()` does the same but ends as `"failed"` with code `"cancelled"`.
 
 ---
 
@@ -327,7 +369,8 @@ type GazeEvent =
   | "gaze:dwell-progress"  // payload: { regionId, progress } 0-1
   | "gaze:dwell-complete"  // payload: { regionId }
   | "gaze:lost"            // payload: { timestamp }  within trackingTimeout (500 ms) of the last valid sample, or at once on camera disconnect
-  | "gaze:restored";       // payload: { timestamp }
+  | "gaze:restored"       // payload: { timestamp }
+  | "gaze:error";          // payload: CameraError { code, message, hint }  camera or tracker failed to start, or the camera was lost
 
 type GazeEventPayload<E extends GazeEvent>; // payload type for event E
 type GazeEventHandler<E extends GazeEvent> = (payload: GazeEventPayload<E>) => void;
@@ -521,12 +564,17 @@ interface CalibrationOverlayProps {
   state: CalibrationUiState;
   onRecalibrate: () => void;
   onClose: () => void;
+  /** Cancel button (while running and after a failure). Defaults to `onClose`. */
+  onCancel?: () => void;
   /** Hint to move the head a little between dots, which lets calibration learn head compensation. Default true. */
   headMovementHint?: boolean;
 }
 
 interface CalibrationUiState {
   status: CalibrationStatus;
+  phase: CalibrationPhase;
+  message: string | null;          // short status line (looking for the face, paused)
+  failure: CalibrationFailure | null;
   quality: CalibrationQuality | null;
   point: GazePoint | null;   // current target, normalized
   pointIndex: number;
@@ -535,7 +583,59 @@ interface CalibrationUiState {
 }
 ```
 
-`GazeProvider` renders this automatically. Export it only if you set `calibrationOverlay={false}` and need to place it yourself.
+Its "Recalibrate" button in the failed state is now **Retry**, and a **Cancel** button is shown while running and after a failure. `GazeProvider` renders this automatically. Export it only if you set `calibrationOverlay={false}` and need to place it yourself.
+
+### `NoticeBanner`
+
+```typescript
+interface NoticeBannerProps {
+  message: string;
+  hint?: string;
+  actionLabel?: string;  onAction?: () => void;        // for example "Try again"
+  secondaryLabel?: string; onSecondary?: () => void;
+  tone?: "error" | "warning" | "info";                 // default "error" (role="alert"); others use role="status"
+}
+```
+
+```tsx
+const { cameraError } = useGaze();
+const { start } = useGazeControls();
+{cameraError && <NoticeBanner message={cameraError.message} hint={cameraError.hint} actionLabel="Try again" onAction={() => void start()} />}
+```
+
+---
+
+## `useDiagnostics()` and the diagnostics log
+
+```typescript
+function useDiagnostics(): Diagnostics;
+
+interface Diagnostics {
+  entries: readonly DiagnosticEntry[];  // oldest first, newest 300 kept
+  text: string;                         // one line per entry, ready to paste into a bug report
+  clear(): void;
+}
+interface DiagnosticEntry {
+  time: number;                         // ms since the epoch
+  source: "runtime" | "camera" | "estimator" | "calibration";
+  event: string;                        // "start requested", "stream active", "WebGazer loaded", "first gaze sample, face detected", "point 3/9 started", ...
+  detail?: string;
+  code?: string;                        // CameraErrorCode or CalibrationFailureCode when the entry reports a problem
+}
+```
+
+The log lives in the page's memory only. It holds no camera frames or gaze coordinates and is never sent anywhere. Example text:
+
+```
+[14:02:11.120] runtime: start requested - source=webcam secureContext=true
+[14:02:11.124] camera: requesting camera permission
+[14:02:12.870] camera: stream active - 1 track(s)
+[14:02:13.500] estimator: WebGazer loaded
+[14:02:14.900] runtime: first gaze sample, face detected
+[14:02:20.010] calibration: point 1/9 started
+```
+
+Outside React, `GazeRuntimeOptions.onDiagnostic(entry)` receives each entry (through `GazeProvider`'s `runtimeOptions`), and `runtime.diagnostics` has `getEntries()`, `format()`, `subscribe()` and `clear()`.
 
 ---
 
@@ -556,7 +656,7 @@ type GazeInputSource = "webcam" | "mouse";
 type CameraStatus = "idle" | "requesting" | "active" | "denied" | "error" | "disconnected";
 type CalibrationStatus = "idle" | "running" | "complete" | "failed";
 type CalibrationQuality = "poor" | "acceptable" | "good";
-class CalibrationFailedError extends Error {}
+class CalibrationFailedError extends Error { readonly code: CalibrationFailureCode }
 ```
 
 ---
