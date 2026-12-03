@@ -281,13 +281,16 @@ export class CalibrationManager {
 
   /** Waits `ms`, or less when the run is ended (cancel, abort, camera stopped), so the run settles at once. */
   private sleep(ms: number): Promise<void> {
-    return new Promise<void>((resolve) => {
+    return new Promise<void>((resolve, reject) => {
       const done = (): void => {
         this.wakers.delete(done);
         resolve();
       };
       this.wakers.add(done);
-      void this.wait(ms).then(done, done);
+      this.wait(ms).then(done, (err: unknown) => {
+        this.wakers.delete(done);
+        reject(err);
+      });
     });
   }
 
