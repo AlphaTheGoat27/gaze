@@ -24,7 +24,7 @@ export function ScenarioSelect({ scenarios, onSelect }: ScenarioSelectProps) {
                 <span className="block text-sm uppercase tracking-widest text-text-primary">{s.name}</span>
                 <span className="mt-1 block text-xs leading-relaxed text-text-secondary">{s.description}</span>
                 <span className="mt-3 block font-mono text-xs text-text-secondary">
-                  {dangersOf(s).length} dangers · {formatTime(s.timeLimit)} · {s.difficulty}
+                  {dangersOf(s).length} dangers Â· {formatTime(s.timeLimit)} Â· {s.difficulty}
                 </span>
               </span>
             </button>

@@ -57,5 +57,7 @@ export function useDangerRegions(
     [events, ids],
   );
 
+  // While tracking is lost nothing is in progress: the ring shows empty and resumes from zero.
+  if (lost) return { progress: {}, activeRegionId: null };
   return { progress, activeRegionId: activeRegionId && ids.has(activeRegionId) ? activeRegionId : null };
 }

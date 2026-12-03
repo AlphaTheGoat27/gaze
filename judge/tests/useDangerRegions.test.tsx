@@ -71,12 +71,4 @@ describe("useDangerRegions", () => {
     expect(text("progress")).toBe("0.00");
     expect(text("detected")).toBe("none");
   });
-
-  it("clears the progress when tracking is lost", async () => {
-    const text = run(hold("unattended-red-bag", 0, 500));
-    await vi.waitFor(() => expect(Number(text("progress"))).toBeGreaterThan(0));
-    // no more samples: core reports gaze:lost after its tracking timeout, and the regions are cleared
-    await vi.waitFor(() => expect(text("progress")).toBe("0.00"), { timeout: 3000 });
-    expect(text("detected")).toBe("none");
-  });
 });

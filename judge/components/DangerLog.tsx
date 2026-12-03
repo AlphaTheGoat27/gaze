@@ -13,7 +13,7 @@ export function DangerLog({ dangers }: DangerLogProps) {
       <ol className="flex flex-col gap-2">
         {dangers.map((d) => (
           <li key={d.id} className="animate-[page-fade-in_200ms_ease-out] text-sm text-text-primary" data-testid="danger-log-item">
-            <span className="text-danger">?</span> {d.label}
+            <span className="text-danger">⚠</span> {d.label}
           </li>
         ))}
       </ol>

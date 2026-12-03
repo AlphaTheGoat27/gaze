@@ -20,7 +20,7 @@ export function ResultsScreen({ game, onPlayAgain, onNextScenario, onMenu }: Res
         className="w-full max-w-xl animate-[results-slide-up_300ms_ease-out] rounded-2xl border border-border bg-surface p-8"
       >
         <h2 id="results-title" className="text-center text-sm font-light uppercase tracking-widest text-text-secondary">
-          {complete ? "All dangers found" : "Time is up"} · {game.scenario.name}
+          {complete ? "All dangers found" : "Time is up"} Â· {game.scenario.name}
         </h2>
         <p className="text-center text-xs text-text-secondary">{game.scenario.setting}</p>
         <p className="mt-6 text-center font-mono text-6xl text-text-primary" data-testid="results-score">
@@ -53,7 +53,7 @@ export function ResultsScreen({ game, onPlayAgain, onNextScenario, onMenu }: Res
             return (
               <li key={d.id} data-testid={`result-${d.id}`} data-found={found} className={`rounded-xl border p-3 ${found ? "border-success/40" : "border-danger/40"}`}>
                 <p className={`text-xs uppercase tracking-widest ${found ? "text-success" : "text-danger"}`}>
-                  {found ? "Found" : "Missed"} · {d.label}
+                  {found ? "Found" : "Missed"} Â· {d.label}
                 </p>
                 <p className="mt-1 text-sm leading-relaxed text-text-primary">{d.explanation}</p>
               </li>
