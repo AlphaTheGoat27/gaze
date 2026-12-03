@@ -1,42 +1,13 @@
+import { DEFAULT_FLIGHT_CONFIG, type FlightConfig } from "./flight-config";
 import type { FlightInput, FlightState, GeoPosition } from "./types";
 
-export interface FlightConfig {
-  /** Fraction of full deflection ignored around the neutral point. */
-  deadZone: number;
-  /** Maximum turn rate, deg/s. */
-  maxTurnRate: number;
-  /** Maximum climb or descent rate (pitch rate), deg/s. */
-  maxClimbRate: number;
-  /** Pitch is kept within +/- this many degrees. */
-  maxPitch: number;
-  /** Maximum bank angle shown at full turn rate, degrees. */
-  maxBank: number;
-  /** Constant forward speed, m/s. */
-  speed: number;
-  /** Time constant of the rate smoothing, seconds. Larger is slower to respond. */
-  responseTime: number;
-  /** Altitude limits, metres. */
-  minAltitude: number;
-  maxAltitude: number;
-  /** Gaze distance from the neutral point (in screen fractions) that counts as full deflection. */
-  gazeRange: number;
-}
-
-export const DEFAULT_FLIGHT_CONFIG: FlightConfig = {
-  deadZone: 0.05,
-  maxTurnRate: 45,
-  maxClimbRate: 30,
-  maxPitch: 30,
-  maxBank: 35,
-  speed: 250,
-  responseTime: 0.25,
-  minAltitude: 30,
-  maxAltitude: 20000,
-  gazeRange: 0.4,
-};
+export { DEFAULT_FLIGHT_CONFIG, type FlightConfig } from "./flight-config";
 
 /** Neutral point of calibrated gaze, in normalized screen coordinates. */
 export const NEUTRAL_GAZE = { x: 0.5, y: 0.5 } as const;
+
+/** Longest time step the sim integrates at once. A stalled tab must not teleport the plane. */
+export const MAX_STEP_SECONDS = 0.1;
 
 const EARTH_RADIUS = 6_371_000;
 
@@ -44,12 +15,28 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Zero inside the dead zone, then proportional from 0 at the edge of the zone to +/-1 at full deflection. */
+/** Zero inside the dead zone, then linear from 0 at the edge of the zone to +/-1 at full deflection. */
 export function applyDeadZone(value: number, deadZone: number): number {
   const v = clamp(value, -1, 1);
   const magnitude = Math.abs(v);
   if (magnitude <= deadZone) return 0;
   return Math.sign(v) * ((magnitude - deadZone) / (1 - deadZone));
+}
+
+/**
+ * Eases a dead-zoned value (-1..1). `curve` 0 is linear, 1 is smoothstep (3t^2 - 2t^3), which starts with
+ * zero slope at the dead-zone edge so crossing it gives no jolt.
+ */
+export function shapeResponse(value: number, curve: number): number {
+  const t = clamp(Math.abs(value), 0, 1);
+  const eased = t * t * (3 - 2 * t);
+  const k = clamp(curve, 0, 1);
+  return Math.sign(value) * ((1 - k) * t + k * eased);
+}
+
+/** Dead zone and then the response curve: gaze offset (-1..1) to a control fraction (-1..1). */
+export function controlFromOffset(offset: number, config: Pick<FlightConfig, "deadZone" | "responseCurve"> = DEFAULT_FLIGHT_CONFIG): number {
+  return shapeResponse(applyDeadZone(offset, config.deadZone), config.responseCurve);
 }
 
 /** Converts a normalized gaze point (0..1) into steering offsets (-1..1) from the neutral point. */
@@ -67,6 +54,24 @@ export function normalizeHeading(degrees: number): number {
   return ((degrees % 360) + 360) % 360;
 }
 
+/** Smallest signed angle from `from` to `to`, -180..180. */
+export function angleDelta(from: number, to: number): number {
+  return ((((to - from) % 360) + 540) % 360) - 180;
+}
+
+/** Share of the remaining gap to close this step for an exponential approach with time constant `tau`. Frame-rate independent. */
+export function approachFactor(dt: number, tau: number): number {
+  if (tau <= 0) return 1;
+  return 1 - Math.exp(-dt / tau);
+}
+
+/** Exponential approach toward `target`, with the change per step capped at `maxRate * dt`. */
+export function approach(current: number, target: number, dt: number, tau: number, maxRate = Infinity): number {
+  const step = (target - current) * approachFactor(dt, tau);
+  const cap = maxRate * dt;
+  return current + clamp(step, -cap, cap);
+}
+
 export function createFlightState(
   start: GeoPosition,
   heading: number,
@@ -80,6 +85,7 @@ export function createFlightState(
     speed: config.speed,
     yawRate: 0,
     pitchRate: 0,
+    authority: 1,
   };
 }
 
@@ -101,10 +107,12 @@ export function advancePosition(position: GeoPosition, headingDeg: number, pitch
 }
 
 /**
- * One simulation step. Pure: returns a new state.
- * - Gaze offsets map to target turn and climb rates (dead zone, proportional, clamped).
- * - The actual rates ease toward the targets, so the plane never jumps.
- * - Without tracking, the heading is held and the plane levels out until tracking returns.
+ * One simulation step with real `dt` seconds. Pure: returns a new state.
+ * - Gaze offsets pass a dead zone and an S-curve, then set a target turn and climb rate.
+ * - The actual rates follow the targets with inertia (time constant) and an angular-acceleration cap.
+ * - Bank follows the turn rate with its own lag.
+ * - Without tracking, steering authority drops to zero: the heading holds and the nose levels out.
+ *   When tracking returns, authority fades back in over `restoreTime`, so nothing snaps.
  */
 export function stepFlight(
   state: FlightState,
@@ -113,28 +121,37 @@ export function stepFlight(
   config: FlightConfig = DEFAULT_FLIGHT_CONFIG,
 ): FlightState {
   if (dt <= 0) return state;
-  const step = Math.min(dt, 0.1);
+  const step = Math.min(dt, MAX_STEP_SECONDS);
 
-  let targetYawRate = 0;
-  let targetPitchRate = 0;
-  if (input.tracking) {
-    targetYawRate = applyDeadZone(input.offsetX, config.deadZone) * config.maxTurnRate;
-    // Screen y grows downward, so looking above neutral (negative offset) climbs.
-    targetPitchRate = -applyDeadZone(input.offsetY, config.deadZone) * config.maxClimbRate;
-  } else {
-    // Hold heading, fly level: bring the pitch back to zero at a gentle, bounded rate.
-    targetPitchRate = clamp(-state.pitch * 2, -config.maxClimbRate / 2, config.maxClimbRate / 2);
+  const authority = input.tracking ? approach(state.authority, 1, step, config.restoreTime / 3) : 0;
+
+  const targetYawRate = controlFromOffset(input.offsetX, config) * config.maxTurnRate * authority;
+  // Screen y grows downward, so looking above neutral (negative offset) climbs.
+  let targetPitchRate = -controlFromOffset(input.offsetY, config) * config.maxClimbRate * authority;
+  if (!input.tracking) {
+    // Fly level: bring the nose back to zero, gently.
+    targetPitchRate = clamp(-state.pitch / config.levelOffTime, -config.maxClimbRate / 2, config.maxClimbRate / 2);
   }
 
-  const blend = 1 - Math.exp(-step / config.responseTime);
-  const yawRate = state.yawRate + (targetYawRate - state.yawRate) * blend;
-  const pitchRate = state.pitchRate + (targetPitchRate - state.pitchRate) * blend;
+  const yawRate = clamp(
+    approach(state.yawRate, targetYawRate, step, config.turnResponseTime, config.maxTurnAccel),
+    -config.maxTurnRate,
+    config.maxTurnRate,
+  );
+  let pitchRate = clamp(
+    approach(state.pitchRate, targetPitchRate, step, config.climbResponseTime, config.maxClimbAccel),
+    -config.maxClimbRate,
+    config.maxClimbRate,
+  );
 
   const heading = normalizeHeading(state.heading + yawRate * step);
-  const pitch = clamp(state.pitch + pitchRate * step, -config.maxPitch, config.maxPitch);
+  const rawPitch = state.pitch + pitchRate * step;
+  const pitch = clamp(rawPitch, -config.maxPitch, config.maxPitch);
   // At the pitch limit the rate must not keep building.
-  const limitedPitchRate = pitch !== state.pitch + pitchRate * step ? 0 : pitchRate;
-  const roll = clamp((yawRate / config.maxTurnRate) * config.maxBank, -config.maxBank, config.maxBank);
+  if (pitch !== rawPitch) pitchRate = 0;
+
+  const targetRoll = (yawRate / config.maxTurnRate) * config.maxBank;
+  const roll = clamp(approach(state.roll, targetRoll, step, config.bankResponseTime), -config.maxBank, config.maxBank);
 
   const moved = advancePosition(state, heading, pitch, config.speed * step);
   const altitude = clamp(moved.altitude, config.minAltitude, config.maxAltitude);
@@ -148,6 +165,7 @@ export function stepFlight(
     roll,
     speed: config.speed,
     yawRate,
-    pitchRate: limitedPitchRate,
+    pitchRate,
+    authority,
   };
 }

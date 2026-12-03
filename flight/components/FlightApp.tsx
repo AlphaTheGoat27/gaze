@@ -8,6 +8,7 @@ import type { FlightResult } from "../game/scoring";
 import { useCesium } from "../hooks/useCesium";
 import { useFlightGame, type FlightPhase } from "../hooks/useFlightGame";
 import { useFlightInput } from "../hooks/useFlightController";
+import { useFrameLoop } from "../hooks/useFrameLoop";
 import { Airplane } from "./Airplane";
 import { CheckpointRings } from "./Checkpoint";
 import { CesiumViewer } from "./CesiumViewer";
@@ -37,6 +38,7 @@ export function FlightApp({ autoStart = false, exposeDebug = false }: FlightAppP
   const calibration = useCalibration();
   const { cameraError } = useGaze();
   const { inputRef, trackingLost } = useFlightInput();
+  const loop = useFrameLoop();
 
   const [phase, setPhase] = useState<FlightPhase>(autoStart ? "countdown" : "start");
   const [route, setRoute] = useState(() => getRoute(DEFAULT_ROUTE_ID));
@@ -53,7 +55,7 @@ export function FlightApp({ autoStart = false, exposeDebug = false }: FlightAppP
     setPhase("results");
   }, []);
 
-  const game = useFlightGame({ route, phase, runId, inputRef, onComplete: handleComplete, exposeDebug });
+  const game = useFlightGame({ loop, route, phase, runId, inputRef, onComplete: handleComplete, exposeDebug });
   const { collected, finishNow, stateRef } = game;
 
   // countdown 3 -> 2 -> 1 -> fly
@@ -145,11 +147,12 @@ export function FlightApp({ autoStart = false, exposeDebug = false }: FlightAppP
         <CesiumViewer
           cesium={cesium}
           token={token}
+          loop={loop}
           onViewerChange={(v) => {
             viewerRef.current = v;
           }}
         >
-          <Airplane stateRef={stateRef} />
+          <Airplane loop={loop} stateRef={stateRef} resetKey={`${route.id}:${runId}`} />
           <CheckpointRings route={route} collected={collected} />
         </CesiumViewer>
       ) : null}

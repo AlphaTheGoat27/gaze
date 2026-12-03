@@ -36,6 +36,8 @@ export interface FlightState extends GeoPosition {
   yawRate: number;
   /** Current smoothed pitch rate in deg/s (positive = climbing). */
   pitchRate: number;
+  /** Steering authority 0..1. Drops to 0 on tracking loss and fades back in after it returns. */
+  authority: number;
 }
 
 /** Steering input. Offsets are from the calibrated neutral point, normalized to -1..1. */

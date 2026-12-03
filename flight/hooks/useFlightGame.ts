@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { detectCheckpoints } from "../game/checkpointDetector";
 import { createFlightState, stepFlight } from "../game/flightController";
+import type { FrameLoop } from "../game/frameLoop";
 import { computeResult, runningScore, type FlightResult } from "../game/scoring";
 import type { FlightInput, FlightRoute, FlightState } from "../game/types";
 
@@ -27,6 +28,7 @@ declare global {
 }
 
 interface Options {
+  loop: FrameLoop;
   route: FlightRoute;
   phase: FlightPhase;
   /** Changing this resets the run on the same route (replay). */
@@ -38,16 +40,18 @@ interface Options {
 }
 
 export interface FlightGame {
+  /** The plane pose. Written by the sim every frame; read by the airplane, camera and minimap. Never React state. */
   stateRef: MutableRefObject<FlightState>;
   collected: ReadonlySet<string>;
   score: number;
+  /** HUD numbers, refreshed a few times a second (not every frame). */
   hud: HudSnapshot;
   /** Id of the checkpoint collected most recently, for a short toast. */
   lastCollected: string | null;
   finishNow: () => void;
 }
 
-const HUD_INTERVAL_MS = 100;
+const HUD_INTERVAL_MS = 150;
 /** The run ends on its own at this multiple of the route time limit. */
 const TIMEOUT_FACTOR = 2;
 
@@ -55,7 +59,7 @@ function snapshot(state: FlightState, elapsed: number): HudSnapshot {
   return { altitude: state.altitude, speed: state.speed, heading: state.heading, elapsed };
 }
 
-export function useFlightGame({ route, phase, runId, inputRef, onComplete, exposeDebug = false }: Options): FlightGame {
+export function useFlightGame({ loop, route, phase, runId, inputRef, onComplete, exposeDebug = false }: Options): FlightGame {
   const stateRef = useRef<FlightState>(createFlightState(route.startPosition, route.startHeading));
   const collectedRef = useRef<Set<string>>(new Set());
   const elapsedRef = useRef(0);
@@ -102,16 +106,12 @@ export function useFlightGame({ route, phase, runId, inputRef, onComplete, expos
 
   useEffect(() => {
     if (phase !== "flying") return;
-    let frame = 0;
-    let last = performance.now();
     let lastHud = 0;
-
-    const tick = (now: number): void => {
-      const dt = (now - last) / 1000;
-      last = now;
+    return loop.add("simulate", (dt, now) => {
+      if (finishedRef.current || dt <= 0) return;
       const r = routeRef.current;
       stateRef.current = stepFlight(stateRef.current, inputRef.current, dt);
-      elapsedRef.current += Math.min(dt, 0.1);
+      elapsedRef.current += dt;
 
       const hits = detectCheckpoints(stateRef.current, r.checkpoints, collectedRef.current);
       if (hits.length > 0) {
@@ -128,13 +128,9 @@ export function useFlightGame({ route, phase, runId, inputRef, onComplete, expos
       if (collectedRef.current.size >= r.checkpoints.length || elapsedRef.current >= r.timeLimitSeconds * TIMEOUT_FACTOR) {
         setHud(snapshot(stateRef.current, elapsedRef.current));
         finish();
-        return;
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [phase, inputRef, finish]);
+    });
+  }, [phase, loop, inputRef, finish]);
 
   return { stateRef, collected, score: runningScore(collected.size), hud, lastCollected, finishNow: finish };
 }

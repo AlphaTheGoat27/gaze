@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FLIGHT_CONFIG,
   advancePosition,
+  angleDelta,
   applyDeadZone,
+  approach,
   clamp,
+  controlFromOffset,
   createFlightState,
   gazeToOffset,
   normalizeHeading,
+  shapeResponse,
   stepFlight,
 } from "../game/flightController";
 import type { FlightInput, FlightState } from "../game/types";
@@ -14,9 +18,9 @@ import type { FlightInput, FlightState } from "../game/types";
 const START = { longitude: 8, latitude: 46, altitude: 3000 };
 const DT = 1 / 60;
 
-function fly(state: FlightState, input: FlightInput, seconds: number): FlightState {
+function fly(state: FlightState, input: FlightInput, seconds: number, dt = DT): FlightState {
   let s = state;
-  for (let i = 0; i < Math.round(seconds / DT); i++) s = stepFlight(s, input, DT);
+  for (let i = 0; i < Math.round(seconds / dt); i++) s = stepFlight(s, input, dt);
   return s;
 }
 
@@ -153,5 +157,88 @@ describe("helpers", () => {
   it("wraps longitude across the antimeridian", () => {
     const p = advancePosition({ longitude: 179.99, latitude: 0, altitude: 0 }, 90, 0, 5000);
     expect(p.longitude).toBeLessThan(-179);
+  });
+});
+
+describe("response curve", () => {
+  it("is linear at curve 0 and smoothstep at curve 1", () => {
+    expect(shapeResponse(0.5, 0)).toBeCloseTo(0.5, 6);
+    expect(shapeResponse(0.25, 1)).toBeCloseTo(0.15625, 6);
+    expect(shapeResponse(-0.25, 1)).toBeCloseTo(-0.15625, 6);
+    expect(shapeResponse(1, 1)).toBe(1);
+  });
+
+  it("starts gently past the dead zone and has no step at its edge", () => {
+    const edge = DEFAULT_FLIGHT_CONFIG.deadZone;
+    expect(controlFromOffset(edge)).toBe(0);
+    expect(controlFromOffset(edge + 0.01)).toBeLessThan(0.002);
+    expect(controlFromOffset(edge + 0.01)).toBeGreaterThan(0);
+  });
+
+  it("is monotonic and reaches full control at full deflection", () => {
+    let previous = 0;
+    for (let i = 1; i <= 100; i++) {
+      const v = controlFromOffset(i / 100);
+      expect(v).toBeGreaterThanOrEqual(previous);
+      previous = v;
+    }
+    expect(controlFromOffset(1)).toBe(1);
+    expect(controlFromOffset(-1)).toBe(-1);
+  });
+});
+
+describe("rate limiting", () => {
+  it("caps the change in turn rate per step at maxTurnAccel * dt", () => {
+    for (const dt of [1 / 30, 1 / 60, 1 / 144]) {
+      const next = stepFlight(createFlightState(START, 0), tracking(1, -1), dt);
+      expect(Math.abs(next.yawRate)).toBeLessThanOrEqual(DEFAULT_FLIGHT_CONFIG.maxTurnAccel * dt + 1e-9);
+      expect(Math.abs(next.pitchRate)).toBeLessThanOrEqual(DEFAULT_FLIGHT_CONFIG.maxClimbAccel * dt + 1e-9);
+    }
+  });
+
+  it("takes at least maxTurnRate / maxTurnAccel seconds to reach the full turn rate", () => {
+    const minSeconds = DEFAULT_FLIGHT_CONFIG.maxTurnRate / DEFAULT_FLIGHT_CONFIG.maxTurnAccel;
+    const early = fly(createFlightState(START, 0), tracking(1, 0), minSeconds * 0.8);
+    expect(early.yawRate).toBeLessThan(DEFAULT_FLIGHT_CONFIG.maxTurnRate * 0.8 + 1e-6);
+  });
+
+  it("gives about the same flight at 30, 60 and 144 frames per second", () => {
+    const start = createFlightState(START, 0);
+    const headings = [1 / 30, 1 / 60, 1 / 144].map((dt) => fly(start, tracking(0.7, -0.4), 3, dt).heading);
+    const [a = 0, b = 0, c = 0] = headings;
+    expect(Math.abs(angleDelta(a, b))).toBeLessThan(2);
+    expect(Math.abs(angleDelta(b, c))).toBeLessThan(2);
+  });
+
+  it("does not react to small gaze jitter around the centre", () => {
+    let s = createFlightState(START, 0);
+    for (let i = 0; i < 300; i++) s = stepFlight(s, tracking(i % 2 === 0 ? 0.07 : -0.07, i % 3 === 0 ? 0.06 : -0.06), DT);
+    expect(s.yawRate).toBe(0);
+    expect(s.heading).toBe(0);
+  });
+
+  it("bank follows the turn rate with a lag", () => {
+    const first = stepFlight(createFlightState(START, 0), tracking(1, 0), DT);
+    const target = (first.yawRate / DEFAULT_FLIGHT_CONFIG.maxTurnRate) * DEFAULT_FLIGHT_CONFIG.maxBank;
+    expect(first.roll).toBeGreaterThan(0);
+    expect(first.roll).toBeLessThan(target);
+  });
+
+  it("approach() is capped and frame-rate independent", () => {
+    expect(approach(0, 10, 0.1, 0.0001, 5)).toBeCloseTo(0.5, 6);
+    expect(approach(0, 10, 0.1, 0)).toBe(10);
+  });
+});
+
+describe("tracking restored", () => {
+  it("eases steering back in instead of snapping", () => {
+    const lost = fly(createFlightState(START, 0), { offsetX: 1, offsetY: 0, tracking: false }, 1);
+    expect(lost.authority).toBe(0);
+    const firstFrame = stepFlight(lost, tracking(1, 0), DT);
+    expect(firstFrame.authority).toBeGreaterThan(0);
+    expect(firstFrame.authority).toBeLessThan(0.2);
+    expect(firstFrame.yawRate).toBeLessThan(1);
+    const later = fly(firstFrame, tracking(1, 0), DEFAULT_FLIGHT_CONFIG.restoreTime);
+    expect(later.authority).toBeGreaterThan(0.9);
   });
 });

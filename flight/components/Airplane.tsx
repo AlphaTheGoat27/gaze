@@ -1,23 +1,27 @@
 "use client";
 
 import { useEffect, type MutableRefObject } from "react";
+import { followChaseCamera, snapChaseCamera, type ChaseCameraState } from "../game/chaseCamera";
+import type { FrameLoop } from "../game/frameLoop";
 import type { FlightState } from "../game/types";
 import { MODEL_HEADING_OFFSET_DEG } from "./palette";
 import { useSceneViewer } from "./ViewerContext";
 
 interface AirplaneProps {
+  loop: FrameLoop;
   stateRef: MutableRefObject<FlightState>;
+  /** Changes when the plane is placed somewhere new; the camera then snaps behind it instead of swinging. */
+  resetKey: string;
 }
 
-const CAMERA_BEHIND_METRES = 150;
-const CAMERA_ABOVE_METRES = 30;
 const MODEL_SCALE = 8;
 
 /**
- * Adds the paper airplane model and the third-person chase camera (150 m behind, 30 m above, locked to heading).
- * Renders no DOM. The sim writes stateRef every frame; this reads it before each Cesium render.
+ * Adds the paper airplane model and the chase camera. Renders no DOM.
+ * In the "pose" phase of the frame loop (after the sim step) it copies the plane pose into the model and
+ * moves the camera part of the way toward its spot behind the plane (see game/chaseCamera.ts).
  */
-export function Airplane({ stateRef }: AirplaneProps) {
+export function Airplane({ loop, stateRef, resetKey }: AirplaneProps) {
   const scene = useSceneViewer();
 
   useEffect(() => {
@@ -26,11 +30,11 @@ export function Airplane({ stateRef }: AirplaneProps) {
     const position = new Cesium.Cartesian3();
     const orientation = new Cesium.Quaternion();
     const hpr = new Cesium.HeadingPitchRoll();
+    const offset = new Cesium.HeadingPitchRange();
     const rad = Cesium.Math.toRadians;
-    const cameraPitch = -Math.atan2(CAMERA_ABOVE_METRES, CAMERA_BEHIND_METRES);
-    const cameraRange = Math.hypot(CAMERA_BEHIND_METRES, CAMERA_ABOVE_METRES);
+    let camera: ChaseCameraState = snapChaseCamera(stateRef.current);
 
-    const update = (): void => {
+    const pose = (dt: number): void => {
       const s = stateRef.current;
       Cesium.Cartesian3.fromDegrees(s.longitude, s.latitude, s.altitude, undefined, position);
       // Cesium's local frame has heading 0 facing east, so compass heading (0 = north) is shifted by 90 degrees.
@@ -38,10 +42,12 @@ export function Airplane({ stateRef }: AirplaneProps) {
       hpr.pitch = rad(s.pitch);
       hpr.roll = rad(s.roll);
       Cesium.Transforms.headingPitchRollQuaternion(position, hpr, undefined, undefined, orientation);
-      viewer.camera.lookAt(
-        position,
-        new Cesium.HeadingPitchRange(rad(s.heading), cameraPitch + rad(s.pitch) * 0.5, cameraRange),
-      );
+
+      camera = followChaseCamera(camera, s, dt);
+      offset.heading = rad(camera.heading);
+      offset.pitch = rad(camera.pitch);
+      offset.range = camera.range;
+      viewer.camera.lookAt(position, offset);
     };
 
     const entity = viewer.entities.add({
@@ -58,16 +64,16 @@ export function Airplane({ stateRef }: AirplaneProps) {
       },
     });
 
-    update();
-    const removePreRender = viewer.scene.preRender.addEventListener(update);
+    pose(0);
+    const remove = loop.add("pose", pose);
     return () => {
-      removePreRender();
+      remove();
       if (!viewer.isDestroyed()) {
         viewer.entities.remove(entity);
         viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
       }
     };
-  }, [scene, stateRef]);
+  }, [scene, loop, stateRef, resetKey]);
 
   return null;
 }

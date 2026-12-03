@@ -2,8 +2,9 @@
 
 ## Requests for `@gaze/core`
 
-None. FLIGHT uses only the frozen API: `GazeProvider`, `useGaze`, `useGazeEvents` (`gaze:move`, `gaze:lost`, `gaze:restored`), `useGazeControls`, `useCalibration`, `CalibrationFailedError`, `GazeTuningPanel`, `NoticeBanner`, and `MockGazeProvider` from `@gaze/core/test-utils`.
+FLIGHT otherwise uses only the frozen API: `GazeProvider`, `useGaze`, `useGazeEvents` (`gaze:move`, `gaze:lost`, `gaze:restored`), `useGazeControls`, `useCalibration`, `CalibrationFailedError`, `GazeTuningPanel`, `NoticeBanner`, and `MockGazeProvider` from `@gaze/core/test-utils`.
 
+1. **Per-app tuning defaults.** FLIGHT starts core smoothing steadier with `<GazeProvider config={FLIGHT_GAZE_CONFIG}>` (`minCutoff 0.3`, `beta 1.0`, in `game/flight-config.ts`). But `GazeTuningPanel`'s Reset and `useGazeTuning().defaults` / `isDefault` always use `DEFAULT_GAZE_TUNING` (`minCutoff 0.4`, `beta 1.5`). After Reset, FLIGHT therefore runs on the core defaults, not on its own. Request: let `GazeProvider` or `useGazeTuning({ defaults })` take per-app defaults that Reset returns to. Until then the FLIGHT preset applies only while the user has no saved tuning.
 ## Things the integrator or user must do
 
 - **Lockfile.** `package.json` gained devDependencies (`eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `@vitest/coverage-v8`) so that `lint` is `eslint .` and `test` collects coverage. The sandbox had no network, so `pnpm-lock.yaml` was not regenerated. Run `pnpm install` once at the repo root and commit the lockfile before a CI or Netlify build with `--frozen-lockfile`.
@@ -23,3 +24,11 @@ None. FLIGHT uses only the frozen API: `GazeProvider`, `useGaze`, `useGazeEvents
 ## Controls
 
 Gaze (or the mouse in mouse mode) steers: 5 percent dead zone, proportional, 45 deg/s turn, 30 deg/s climb. Arrow keys and W A S D steer as a keyboard fallback. Esc ends a flight early. The start screen needs a mouse or keyboard because FLIGHT has no dwell selection.
+## Smoothness (after the user's "too jittery" report)
+
+Gaze smoothing stays in `@gaze/core`. FLIGHT adds plane dynamics and camera smoothing, not a second gaze filter:
+- One `requestAnimationFrame` loop (`game/frameLoop.ts`) runs the sim, then the plane pose and chase camera, then the Cesium render, with the same real dt. Cesium's own render loop is off (`useDefaultRenderLoop: false`). Before this change, the sim and Cesium ran in two separate loops, so some frames showed two sim steps and others none.
+- Gaze events only update the steering input that the loop reads. The pose is kept in refs; the HUD refreshes every 150 ms.
+- The minimap is a second viewer and still uses its own render loop. Its jitter does not reach the main view.
+
+All feel settings are in `game/flight-config.ts`, with comments.
