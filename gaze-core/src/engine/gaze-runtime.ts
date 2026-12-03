@@ -3,7 +3,7 @@ import { CalibrationFailedError, CalibrationManager, type CalibrationOptions } f
 import { CameraManager } from "../camera/camera-manager";
 import { cameraError, cameraStatusFor, GazeStartError } from "../camera/camera-error";
 import { DiagnosticsLog, type DiagnosticEntry, type DiagnosticSink } from "../diagnostics/diagnostics-log";
-import type { GazeEstimator } from "../estimator/gaze-estimator";
+import type { FaceSignal, GazeEstimator } from "../estimator/gaze-estimator";
 import { MouseGazeSource } from "../estimator/mouse-source";
 import type { HeadCompensationConfig } from "../head/head-compensator";
 import type { CalibrationResult, CameraError, GazeInputSource, GazePoint, GazeProcessorConfig } from "../types";
@@ -35,8 +35,8 @@ export interface GazeRuntimeOptions {
    */
   onDiagnostic?: (entry: DiagnosticEntry) => void;
   /**
-   * Whether calibration waits for a face before the first dot and pauses when the face is lost. Default:
-   * true when a camera is used, false for mock providers without one.
+   * Opt-in face check: calibration waits for a face (and the face model) before the first dot and pauses
+   * when the face is lost. Default false: the first dot shows as soon as the camera stream is active.
    */
   requireFace?: boolean;
 }
@@ -89,6 +89,8 @@ export class GazeRuntime {
   private starting: { id: number; promise: Promise<void> } | null = null;
   private lastRawAt: number | null = null;
   private faceSeen = false;
+  private lastSignal: FaceSignal | null = null;
+  private modelReadyLogged = false;
   private readonly useCamera: boolean;
   private readonly createEstimator: (source: GazeInputSource) => GazeEstimator | Promise<GazeEstimator>;
   private readonly now: () => number;
@@ -101,7 +103,7 @@ export class GazeRuntime {
     this.useCamera = options.useCamera ?? true;
     this.diagnostics = new DiagnosticsLog({ onEntry: options.onDiagnostic });
     this.createEstimator = options.createEstimator ?? ((source) => defaultCreateEstimator(source, this.diagnostics.log));
-    const requireFace = options.requireFace ?? (options.useCamera ?? true);
+    const requireFace = options.requireFace ?? false;
     this.now = options.now ?? (() => performance.now());
     this.tickIntervalMs = options.tickIntervalMs ?? 100;
     this.wait = options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -116,7 +118,13 @@ export class GazeRuntime {
       blinkHold: options.blinkHold,
     });
     this.calibration = new CalibrationManager({
+      // WebGazer predicts nothing until it has training data (ridgeReg predict returns null with no
+      // samples), so calibration trains it on a timer before the first samples arrive.
+      trainWithoutSamples: this.useCamera,
+      // A dot that gets too few samples stays longer and is then skipped; calibration never blocks on it.
+      maxExtraMsPerPoint: 10000,
       ...options.calibration,
+      modelReady: requireFace ? () => this.faceModelReady() : undefined,
       train: (t) => this.estimator?.train?.(t.x, t.y),
       isReady: () => this.started,
       faceVisible: requireFace ? () => this.faceVisible() : undefined,
@@ -147,9 +155,16 @@ export class GazeRuntime {
       const s = this.calibration.getState();
       this.engine.patch({ calibrationStatus: s.status, calibrationQuality: s.quality });
     });
-    this.calibration.events.on("calibration:complete", () => {
-      this.engine.setMapping(this.calibration.mapping);
+    this.calibration.events.on("calibration:complete", (result) => {
+      const mapping = this.calibration.mapping;
+      this.engine.setMapping(mapping);
       this.engine.head.fit(this.calibration.headSamples);
+      const counts = this.calibration.sampleCounts.map((n, i) => `${i + 1}:${n}`).join(" ");
+      this.diagnostics.log(
+        "calibration",
+        mapping ? "calibration applied" : "calibration finished without a correction (fit too poor)",
+        `quality ${result.quality}; samples per point ${counts}`,
+      );
     });
   }
 
@@ -181,11 +196,30 @@ export class GazeRuntime {
     return this.started;
   }
 
-  /** Whether a face was tracked within the last moments. Always true for mouse input and runtimes without a camera. */
+  /**
+   * Whether a face was tracked within the last moments. Always true for mouse input and runtimes without a
+   * camera. Signals, most reliable first: the estimator's face landmarks, its recent gaze predictions,
+   * then recent gaze samples reaching the engine. Predictions alone are not enough: WebGazer makes none
+   * until calibration has trained it.
+   */
   faceVisible(): boolean {
     if (this.source === "mouse" || !this.useCamera) return this.started;
-    return this.started && this.lastRawAt !== null && this.now() - this.lastRawAt <= FACE_STALE_MS;
+    return this.started && this.currentFaceSignal() !== "none";
   }
+
+  /** Whether the face tracking model has loaded and is processing frames. true when the estimator cannot tell. */
+  faceModelReady(): boolean {
+    if (!this.started) return false;
+    return this.estimator?.faceStatus?.().modelReady ?? true;
+  }
+
+  private currentFaceSignal(): FaceSignal {
+    const status = this.estimator?.faceStatus?.();
+    if (status?.present) return status.signal;
+    const recentSamples = this.lastRawAt !== null && this.now() - this.lastRawAt <= FACE_STALE_MS;
+    return recentSamples ? "predictions" : "none";
+  }
+
 
   /** Stops tracking and the camera. Safe at any time, including while a start is pending (that start is cancelled). */
   stop(): void {
@@ -197,6 +231,8 @@ export class GazeRuntime {
     this.started = false;
     this.lastRawAt = null;
     this.faceSeen = false;
+    this.lastSignal = null;
+    this.modelReadyLogged = false;
     this.engine.patch({ faceDetected: false, cameraError: null });
     this.diagnostics.log("runtime", "stopped");
   }
@@ -211,7 +247,8 @@ export class GazeRuntime {
   }
 
   /**
-   * Webcam: starts the camera if needed, waits for a face, then runs the 9-point calibration. Mouse:
+   * Webcam: starts the camera if needed, then runs the 9-point calibration (the first dot shows as soon as
+   * the camera stream is active; no face check unless requireFace was set). Mouse:
    * nothing to calibrate, resolves as "good" immediately. Any failure leaves calibration status "failed"
    * with a reason in `calibration.getState().failure`, and rejects with CalibrationFailedError.
    */
@@ -345,10 +382,20 @@ export class GazeRuntime {
 
   private tick(): void {
     this.engine.tick(this.now());
+    const camera = this.useCamera && this.source === "webcam";
+    if (camera && !this.modelReadyLogged && this.faceModelReady()) {
+      this.modelReadyLogged = true;
+      this.diagnostics.log("runtime", "face tracking model ready");
+    }
+    const signal = camera ? this.currentFaceSignal() : null;
+    if (signal !== null && signal !== this.lastSignal) {
+      this.lastSignal = signal;
+      this.diagnostics.log("runtime", "face signal", signal === "none" ? "none (no landmarks, no predictions)" : signal);
+    }
     const face = this.faceVisible();
     if (face !== this.engine.getState().faceDetected) {
       this.engine.patch({ faceDetected: face });
-      this.diagnostics.log("runtime", face ? "face detected" : "face lost");
+      this.diagnostics.log("runtime", face ? "face detected" : "face lost", signal ?? undefined);
     }
   }
 

@@ -92,7 +92,7 @@ describe("GazeRuntime head compensation", () => {
       getViewport: viewport,
       now: () => mock.lastTimestamp,
         headCompensation: { poseSmoothing: 1 },
-      calibration: { grid },
+      calibration: { grid, settleMs: 500, sampleMs: 1500 },
     });
     const done = runtime.startCalibration();
     done.catch(() => undefined);

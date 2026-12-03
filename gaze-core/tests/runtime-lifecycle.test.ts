@@ -297,7 +297,8 @@ describe("GazeRuntime calibration readiness", () => {
     expect(runtime.calibration.getState()).toMatchObject({ status: "running", phase: "starting-camera", point: null });
     request.resolve(stream);
     await flush();
-    expect(runtime.calibration.getState()).toMatchObject({ phase: "waiting-for-face", point: null });
+    // No face check: the first dot shows as soon as the camera stream is active.
+    expect(runtime.calibration.getState()).toMatchObject({ phase: "collecting", point: { x: 0.2, y: 0.2 } });
     const feed = setInterval(() => {
       now += 20;
       mock.emit({ x: 0.5, y: 0.5, timestamp: now });
@@ -324,18 +325,37 @@ describe("GazeRuntime calibration readiness", () => {
     expect(runtime.engine.getState().calibrationStatus).toBe("failed");
   });
 
-  it("fails with no-face when the camera runs but no face is ever tracked", async () => {
+  it("shows the first dot at once and never fails with no-face while no gaze arrives yet", async () => {
     const { stream } = fakeStream();
     const runtime = new GazeRuntime({
       camera: new CameraManager({ getUserMedia: vi.fn().mockResolvedValue(stream) }),
       createEstimator: () => new MockGazeEstimator(),
-      calibration: { faceTimeoutMs: 500, pollMs: 100 },
+      calibration: { pollMs: 100 },
     });
     const promise = runtime.startCalibration();
     const outcome = promise.catch((e: unknown) => e);
+    await flush();
+    expect(runtime.calibration.getState()).toMatchObject({ status: "running", phase: "collecting", pointIndex: 0 });
+    await vi.advanceTimersByTimeAsync(12000);
+    // Still on a dot (extended, then the next one): no blocking face error, and the public state never says "no face".
+    expect(runtime.calibration.getState()).toMatchObject({ status: "running", phase: "collecting", failure: null });
+    expect(runtime.engine.getState().cameraError).toBeNull();
+    expect(runtime.diagnostics.format()).toContain("point 1 extended");
+    runtime.stop();
+    expect(((await outcome) as CalibrationFailedError).code).toBe("camera-stopped");
+  });
+
+  it("still supports the opt-in face check (requireFace)", async () => {
+    const { stream } = fakeStream();
+    const runtime = new GazeRuntime({
+      camera: new CameraManager({ getUserMedia: vi.fn().mockResolvedValue(stream) }),
+      createEstimator: () => new MockGazeEstimator(),
+      requireFace: true,
+      calibration: { faceTimeoutMs: 500, pollMs: 100 },
+    });
+    const outcome = runtime.startCalibration().catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(1500);
     expect(((await outcome) as CalibrationFailedError).code).toBe("no-face");
-    expect(runtime.calibration.getState().failure?.message).toContain("We can't see your face");
     runtime.stop();
   });
 
@@ -385,14 +405,15 @@ describe("GazeRuntime calibration readiness", () => {
     const runtime = new GazeRuntime({
       camera: new CameraManager({ getUserMedia: vi.fn(() => Promise.resolve(streams[i++]?.stream as MediaStream)) }),
       createEstimator: () => new MockGazeEstimator(),
-      calibration: { faceTimeoutMs: 200, pollMs: 100 },
+      calibration: { pollMs: 100 },
     });
     await runtime.start();
     runtime.stop();
     const outcome = runtime.startCalibration().catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(1000);
     expect(runtime.isStarted()).toBe(true);
-    expect(((await outcome) as CalibrationFailedError).code).toBe("no-face");
+    expect(runtime.calibration.getState()).toMatchObject({ status: "running", phase: "collecting" });
     runtime.stop();
+    expect(((await outcome) as CalibrationFailedError).code).toBe("camera-stopped");
   });
 });

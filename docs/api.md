@@ -29,6 +29,8 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 >
 > **One smoothing mode, user tuning (breaking, before the API freeze).** After real-webcam testing, adaptive smoothing (median spike filter plus One Euro filter) is the only smoothing. Removed: `GazeProcessorConfig.smoothingAlpha` (the fixed-alpha EMA had no remaining use), `stability`, `lockRadius`, `lockReleaseRadius`, `lockDuration` and `lockReleaseSamples`, `GazeState.isLocked`, and the type `GazeStabilityMode`. No application used any of them. Smoothing values passed to `config` or `configure` are now clamped to `GAZE_CONFIG_LIMITS`. New exports: `GazeTuningPanel`, `useGazeTuning`, `DEFAULT_GAZE_TUNING`, `GAZE_TUNING_STORAGE_KEY`, `GAZE_TUNING_SLIDER_RANGES`, the slider mapping functions, `sanitizeGazeTuning`, `loadGazeTuning`, `saveGazeTuning`, `clearGazeTuning`, `sanitizeGazeConfig`, `GAZE_CONFIG_LIMITS` and the types `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`. `@gaze/core/test-utils` adds `FAST_SMOOTHING_CONFIG`.
 
+> **Calibration without a face gate (behaviour change, additive API).** The first calibration dot now shows as soon as the camera stream is active. The face check that showed "We can't see your face" is off by default and only runs with `GazeRuntimeOptions.requireFace: true`. Calibration trains the estimator on a timer while a dot has no samples, so the first run works (before, WebGazer made no predictions until something trained it, so the first run got no samples and only a second run worked). A dot with too few samples gets more time and is then skipped instead of failing the run. `CalibrationOptions` gains `pointDurationMs`, `maxExtraMsPerPoint` and `trainWithoutSamples`; the defaults are now 400 ms settle and 1 600 ms sampling (2 000 ms per dot). `CalibrationUiState` gains an optional `pointDurationMs`, and the overlay shows a countdown ring. `CalibrationPhase` gains `"loading-model"` (only with `requireFace`). `GazeState.faceDetected` now follows FaceMesh landmarks as well as predictions. Off-screen gaze (more than 0.1 screen widths outside) holds the pointer instead of pinning it to the edge. Nothing was removed or renamed.
+
 ---
 
 ## Exports at a glance
@@ -125,7 +127,7 @@ interface GazeState {
   inputSource: GazeInputSource;          // "webcam" | "mouse"
   error: string | null;                  // last start-up error message, e.g. "Camera permission was blocked."
   cameraError: CameraError | null;       // the same problem with a code and a suggested fix. null when there is none
-  faceDetected: boolean;                 // a face was tracked in the last ~0.8 s (webcam). true while mouse input runs
+  faceDetected: boolean;                 // webcam: FaceMesh landmarks changed in the last 1.5 s, or gaze predictions arrived recently. true while mouse input runs. Informational only: nothing blocks on it
 }
 
 interface CameraError {
@@ -264,7 +266,7 @@ function useCalibration(): CalibrationControls;
 interface CalibrationControls {
   status: CalibrationStatus;
   quality: CalibrationQuality | null;
-  /** Finer than `status`: "starting-camera", "waiting-for-face", "collecting", "paused" (face lost), "complete", "failed", "idle". */
+  /** Finer than `status`: "starting-camera", "collecting", "complete", "failed", "idle". With requireFace also "loading-model", "waiting-for-face" and "paused" (face lost). */
   phase: CalibrationPhase;
   /** Why the last run failed. null unless `status` is "failed". */
   failure: CalibrationFailure | null;
@@ -293,7 +295,15 @@ interface CalibrationResult {
 }
 ```
 
-`start()` starts the camera if needed and waits for it. The overlay first says "Starting camera..." and then "Looking for your face...", and the first dot appears only once a face is tracked (up to 10 s, then the run fails with `no-face`). If the face is lost during a dot, calibration pauses on that dot with a message and continues when the face returns (up to 8 s, then it fails with `no-face`). A calibration never disappears silently: every abort ends as `status: "failed"` with a `failure` (no camera, no face, camera stopped, too few samples at point N, cancelled, unexpected error), and the overlay stays open showing the reason with Retry and Cancel buttons. `start()` also rejects with `CalibrationFailedError`, which has the same `code`. Each point settles for 500 ms, then samples for 1 500 ms. A poor fit is reported but not applied. In mouse mode `start()` resolves with `"good"` right away and shows no overlay. `reset()` cancels a running calibration quietly and goes back to `"idle"`; its `start()` promise rejects with `CalibrationFailedError("Calibration cancelled")`. `cancel()` does the same but ends as `"failed"` with code `"cancelled"`.
+`start()` starts the camera if needed and waits for it. The overlay says "Starting camera...", and the first dot appears as soon as the camera stream is active. There is no face check by default: calibration never fails with `no-face` unless an app opts in with `runtimeOptions={{ requireFace: true }}` (then the overlay shows "Loading face tracking model...", then "Looking for your face...", and pauses a dot while the face is lost). Each dot stays on screen for `pointDurationMs` (default 2 000 ms, of which the first `settleMs`, default 400 ms, lets the eyes land before samples count), so 9 dots take about 18 s. A shrinking ring on the dot shows the time left. While a dot has no gaze samples, calibration trains the estimator on that dot every 100 ms, because WebGazer predicts nothing until it has training data. A dot that still has too few samples stays up to 10 s longer (after 3 s a short "Still collecting at this dot" note appears) and is then skipped. If fewer than 3 dots got samples, the run still completes as `"poor"` without a correction. Real problems still end as `status: "failed"` with a `failure` (no camera, camera stopped, cancelled, unexpected error), and the overlay stays open with Retry and Cancel. `start()` then rejects with `CalibrationFailedError`, which has the same `code`. A poor fit is reported but not applied. When a run completes, the diagnostics log records "calibration applied" with the sample count per dot.
+
+Set the timings through the provider:
+
+```tsx
+<GazeProvider runtimeOptions={{ calibration: { pointDurationMs: 3000, settleMs: 600 } }}>
+```
+
+`calibration` takes `CalibrationOptions`: `pointDurationMs` (total time per dot, including settle), `settleMs`, `sampleMs` (sampling time, ignored when `pointDurationMs` is set), `minSamplesPerPoint` (default 5), `maxExtraMsPerPoint` (extra time for a dot with too few samples, runtime default 10 000; 0 fails the run at that dot instead), `trainWithoutSamples` (runtime default: on when a camera is used), `grid` and `pollMs`. In mouse mode `start()` resolves with `"good"` right away and shows no overlay. `reset()` cancels a running calibration quietly and goes back to `"idle"`; its `start()` promise rejects with `CalibrationFailedError("Calibration cancelled")`. `cancel()` does the same but ends as `"failed"` with code `"cancelled"`.
 
 ---
 
@@ -580,6 +590,7 @@ interface CalibrationUiState {
   pointIndex: number;
   totalPoints: number;
   result: CalibrationResult | null;
+  pointDurationMs?: number;  // planned time on the current dot (settle + sampling), drives the countdown ring
 }
 ```
 

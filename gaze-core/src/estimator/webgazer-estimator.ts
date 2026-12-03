@@ -4,7 +4,7 @@ import type { EyeSample } from "../types";
 import { cameraErrorCodeFromName, GazeStartError } from "../camera/camera-error";
 import type { DiagnosticSink } from "../diagnostics/diagnostics-log";
 import { EyeRegression } from "./eye-regression";
-import { BaseEstimator } from "./gaze-estimator";
+import { BaseEstimator, type FaceStatus } from "./gaze-estimator";
 
 /** The subset of the WebGazer API used here. Typed locally because WebGazer ships no types. */
 export interface WebGazerLike {
@@ -64,6 +64,13 @@ function constructorFor(instance: object): new () => unknown {
   } as unknown as new () => unknown;
 }
 
+/** Landmarks or predictions older than this no longer count as a face. */
+const FACE_STALE_MS = 1500;
+/** If begin() returned but nothing has arrived after this long, the model is assumed to be ready anyway. */
+const MODEL_GRACE_MS = 12000;
+/** FaceMesh points whose coordinates change when a new frame was tracked (nose tip, eye and mouth corners). */
+const FINGERPRINT_POINTS = [1, 33, 263, 61, 291] as const;
+
 const errText = (err: unknown): string => (err instanceof Error ? `${err.name}: ${err.message}` : String(err));
 
 const defaultViewport = (): { width: number; height: number } => ({
@@ -83,6 +90,11 @@ export class WebGazerEstimator extends BaseEstimator {
   private readonly now: () => number;
   private readonly loader: WebGazerLoader;
   private eyeModels: EyeModels | null = null;
+  private beganAt: number | null = null;
+  private lastLandmarkAt: number | null = null;
+  private landmarkFingerprint: number | null = null;
+  private lastPredictionAt: number | null = null;
+  private lastFrameAt: number | null = null;
 
   constructor(options: WebGazerEstimatorOptions) {
     super();
@@ -114,7 +126,54 @@ export class WebGazerEstimator extends BaseEstimator {
     const gazer = this.gazer;
     this.running = false;
     this.gazer = null;
+    this.beganAt = null;
+    this.lastLandmarkAt = null;
+    this.landmarkFingerprint = null;
+    this.lastPredictionAt = null;
+    this.lastFrameAt = null;
     if (gazer) this.shutDown(gazer);
+  }
+
+  /**
+   * Whether a face is tracked, from the most reliable signal available: FaceMesh landmarks that keep
+   * changing, then recent non-null gaze predictions. It must not depend on predictions alone: the ridge
+   * regression predicts nothing until calibration has trained it, and calibration waits for a face.
+   */
+  faceStatus(): FaceStatus {
+    const now = this.now();
+    this.pollLandmarks(now);
+    const fresh = (at: number | null): boolean => at !== null && now - at <= FACE_STALE_MS;
+    const landmarks = fresh(this.lastLandmarkAt);
+    const predictions = fresh(this.lastPredictionAt);
+    const framesAdvancing = fresh(this.lastFrameAt) || landmarks;
+    const loopSeen = this.lastLandmarkAt !== null || this.lastFrameAt !== null || this.lastPredictionAt !== null;
+    const modelReady = this.running && this.beganAt !== null && (loopSeen || now - this.beganAt >= MODEL_GRACE_MS);
+    const signal = landmarks ? "landmarks" : predictions ? "predictions" : "none";
+    return { modelReady, present: landmarks || predictions, signal, framesAdvancing };
+  }
+
+  /** Reads the tracker's latest landmarks. A new frame is recognised by its coordinates changing. */
+  private pollLandmarks(now: number): void {
+    try {
+      const positions = this.gazer?.getTracker?.()?.getPositions?.();
+      if (!positions || positions.length === 0) return;
+      let fingerprint = 0;
+      let used = 0;
+      for (const i of FINGERPRINT_POINTS) {
+        const x = positions[i]?.[0];
+        const y = positions[i]?.[1];
+        if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+        fingerprint += x * 1.31 + y;
+        used++;
+      }
+      if (used === 0) return;
+      if (fingerprint !== this.landmarkFingerprint) {
+        this.landmarkFingerprint = fingerprint;
+        this.lastLandmarkAt = now;
+      }
+    } catch {
+      // A tracker without a landmark API is covered by the prediction signal.
+    }
   }
 
   private async doStart(): Promise<void> {
@@ -155,6 +214,7 @@ export class WebGazerEstimator extends BaseEstimator {
     }
     // Some WebGazer versions re-create their preview elements in begin().
     this.hideBuiltInUi(gazer);
+    this.beganAt = this.now();
     this.sink?.("estimator", "WebGazer started", "waiting for the first face");
   }
 
@@ -220,7 +280,11 @@ export class WebGazerEstimator extends BaseEstimator {
   }
 
   private handle(data: { x: number; y: number } | null): void {
-    if (!this.running || !data) return;
+    if (!this.running) return;
+    const at = this.now();
+    this.lastFrameAt = at;
+    if (!data) return;
+    this.lastPredictionAt = at;
     const { width, height } = this.getViewport();
     if (width <= 0 || height <= 0) return;
     const { pose, eyeOpenness, eyes } = this.readFace();

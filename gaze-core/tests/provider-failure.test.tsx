@@ -34,7 +34,7 @@ describe("GazeProvider when calibration fails", () => {
         runtimeOptions={{
           useCamera: false,
           createEstimator: () => mock,
-          calibration: { grid: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.9 }], settleMs: 0, sampleMs: 50, minSamplesPerPoint: 5 },
+          calibration: { grid: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.9 }], settleMs: 0, sampleMs: 50, minSamplesPerPoint: 5, maxExtraMsPerPoint: 0 },
         }}
       >
         <Controls />

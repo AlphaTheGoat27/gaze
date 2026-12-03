@@ -32,6 +32,16 @@ export interface GazeEngineOptions {
 /** A started fixation ends at this multiple of fixationRadius, so edge jitter does not end and restart it. */
 const FIXATION_RELEASE_FACTOR = 1.5;
 
+/**
+ * A calibrated point this far outside the 0..1 screen (in screen fractions) means the user looks off the
+ * screen. Smaller overshoots near the edges are normal estimator noise and are clamped as before.
+ */
+export const OFFSCREEN_MARGIN = 0.1;
+
+function isOffscreen(p: GazePoint): boolean {
+  return p.x < -OFFSCREEN_MARGIN || p.x > 1 + OFFSCREEN_MARGIN || p.y < -OFFSCREEN_MARGIN || p.y > 1 + OFFSCREEN_MARGIN;
+}
+
 /** Mean calibrated gaze (before head compensation) and mean head pose over a capture window. */
 export interface RecenterCapture {
   point: GazePoint | null;
@@ -208,6 +218,11 @@ export class GazeEngine {
     // Closed-eye frames are never forwarded, so calibration does not learn from them.
     for (const l of [...this.rawListeners]) l(fused);
     const mapped = this.mapping ? { ...fused, ...applyMapping(this.mapping, fused) } : fused;
+    if (isOffscreen(mapped)) {
+      // Looking away from the screen: hold the pointer instead of pinning it to the edge.
+      this.holdOffscreen(raw.timestamp, eyes);
+      return;
+    }
     for (const c of this.captures) {
       c.points.push({ x: mapped.x, y: mapped.y });
       if (raw.pose) c.poses.push(raw.pose);
@@ -318,6 +333,18 @@ export class GazeEngine {
       const { width, height } = this.getViewport();
       this.dwell.update({ x: held.x * width, y: held.y * height }, now, true);
     }
+    this.state = { ...this.state, ...eyes, dwellProgress: this.dwell.progress, fps: this.fps(now) };
+    this.notify();
+  }
+
+  /**
+   * Gaze is off the screen while the face is still tracked: the pointer stays where it was and tracking
+   * stays alive (gaze:lost comes only when samples stop, after trackingTimeout). Dwell pauses, so looking
+   * away never completes a selection.
+   */
+  private holdOffscreen(now: number, eyes: Pick<GazeState, "eyesClosed" | "eyeOpenness">): void {
+    this.processor.hold(now);
+    this.dwell.update(null, now, false);
     this.state = { ...this.state, ...eyes, dwellProgress: this.dwell.progress, fps: this.fps(now) };
     this.notify();
   }
