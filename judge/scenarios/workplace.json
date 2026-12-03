@@ -1,8 +1,8 @@
-﻿{
+{
   "id": "workplace",
   "name": "Warehouse Hazards",
   "setting": "Logistics warehouse",
-  "description": "A warehouse worker is moving boxes. There is a wet floor puddle and a forklift operating nearby. Not everything that looks safe actually is. Identify the genuine hazards.",
+  "description": "A worker is carrying boxes across the warehouse floor. Not everything that looks risky is a hazard. Find the real ones.",
   "timeLimit": 60,
   "difficulty": "medium",
   "backgroundImage": "/scenarios/workplace.png",
@@ -10,36 +10,47 @@
   "objects": [
     {
       "id": "wet-floor-puddle",
-      "label": "Wet floor — slip hazard",
+      "label": "Spill on the walkway",
       "isDanger": true,
-      "region": { "x": 0.30, "y": 0.68, "width": 0.24, "height": 0.22 },
-      "explanation": "A wet floor in a high-traffic area is a serious slip hazard. The worker is stepping directly toward it without looking down."
+      "region": { "x": 0.47, "y": 0.84, "width": 0.29, "height": 0.11 },
+      "explanation": "The spill has a sign but has not been cleaned up, and the worker is walking toward it while carrying a box that blocks his view."
     },
     {
       "id": "worker-no-hardhat",
-      "label": "Worker without hardhat",
+      "label": "Worker without a hardhat",
       "isDanger": true,
-      "region": { "x": 0.18, "y": 0.06, "width": 0.28, "height": 0.88 },
-      "explanation": "The worker is operating in a zone where a hardhat is mandatory (visible on the shelf behind them) but is not wearing one — a PPE violation."
+      "region": { "x": 0.22, "y": 0.02, "width": 0.24, "height": 0.9 },
+      "explanation": "Hardhats are required here (one sits on the shelf), but this worker is not wearing one."
     },
     {
-      "id": "forklift-operating",
-      "label": "Forklift in pedestrian zone",
-      "isDanger": true,
-      "region": { "x": 0.56, "y": 0.10, "width": 0.34, "height": 0.76 },
-      "explanation": "The forklift is operating in close proximity to a pedestrian worker with no clear separation barrier, creating a collision risk."
+      "id": "parked-forklift",
+      "label": "Parked forklift",
+      "isDanger": false,
+      "region": { "x": 0.59, "y": 0.1, "width": 0.29, "height": 0.42 }
     },
     {
       "id": "wet-floor-sign",
       "label": "Wet floor warning sign",
       "isDanger": false,
-      "region": { "x": 0.54, "y": 0.46, "width": 0.10, "height": 0.40 }
+      "region": { "x": 0.77, "y": 0.54, "width": 0.16, "height": 0.35 }
     },
     {
       "id": "hardhat-on-shelf",
-      "label": "Hardhat on shelf",
+      "label": "Hardhat on a shelf",
       "isDanger": false,
-      "region": { "x": 0.00, "y": 0.26, "width": 0.12, "height": 0.14 }
+      "region": { "x": 0.03, "y": 0.25, "width": 0.09, "height": 0.09 }
+    },
+    {
+      "id": "safety-bollard",
+      "label": "Yellow safety bollard",
+      "isDanger": false,
+      "region": { "x": 0.07, "y": 0.41, "width": 0.07, "height": 0.48 }
+    },
+    {
+      "id": "boxes-on-racking",
+      "label": "Boxes on the racking",
+      "isDanger": false,
+      "region": { "x": 0.9, "y": 0.2, "width": 0.1, "height": 0.17 }
     }
   ]
 }
