@@ -1,0 +1,11 @@
+.next/
+node_modules/
+coverage/
+test-results/
+playwright-report/
+.env.local
+*.env.local
+# copied from node_modules/cesium by scripts/copy-cesium-assets.mjs
+public/cesium/
+next-env.d.ts
+tsconfig.tsbuildinfo

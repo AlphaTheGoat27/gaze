@@ -1,0 +1,16 @@
+{
+  "id": "coastal-descent",
+  "name": "Coastal Descent",
+  "description": "Glide down the Pacific coastline of Big Sur.",
+  "startPosition": { "longitude": -122.0, "latitude": 36.62, "altitude": 1800 },
+  "startHeading": 155,
+  "timeLimitSeconds": 420,
+  "checkpoints": [
+    { "id": "coast-1", "longitude": -121.93, "latitude": 36.5, "altitude": 1500, "radius": 600 },
+    { "id": "coast-2", "longitude": -121.9, "latitude": 36.38, "altitude": 1300, "radius": 600 },
+    { "id": "coast-3", "longitude": -121.82, "latitude": 36.26, "altitude": 1100, "radius": 600 },
+    { "id": "coast-4", "longitude": -121.7, "latitude": 36.15, "altitude": 900, "radius": 600 },
+    { "id": "coast-5", "longitude": -121.58, "latitude": 36.05, "altitude": 700, "radius": 600 },
+    { "id": "coast-6", "longitude": -121.45, "latitude": 35.95, "altitude": 600, "radius": 600 }
+  ]
+}
