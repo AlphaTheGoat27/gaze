@@ -26,6 +26,10 @@ export interface FlightInputHandle {
 /**
  * Turns Gaze Core events (gaze:move, gaze:lost, gaze:restored) into flight steering input.
  * Arrow keys and WASD steer too, which is the keyboard fallback. Pressing a key counts as tracking.
+ *
+ * No gaze filtering happens here; holding the pointer when the user looks away or blinks is Gaze Core's job.
+ * The only app rule: the steering target is frozen while core reports gaze:lost (and core sends no gaze:move
+ * while the eyes are closed, so the last target is kept then too).
  * In mouse mode Gaze Core feeds the mouse position through the same events.
  */
 export function useFlightInput(): FlightInputHandle {
@@ -57,6 +61,7 @@ export function useFlightInput(): FlightInputHandle {
     };
 
     const offMove = events.on("gaze:move", ({ x, y }) => {
+      if (lost) return; // frozen until gaze:restored
       const offset = gazeToOffset({ x, y });
       gazeX = offset.offsetX;
       gazeY = offset.offsetY;
