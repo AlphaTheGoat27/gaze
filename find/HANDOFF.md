@@ -2,7 +2,7 @@
 
 ## Core requests
 
-None. FIND uses only the public API: `GazeProvider` (`config={{ dwellDuration: 700 }}`), `useGaze`, `useDwell`, `useGazeEvents`, `useGazeControls`, `useCalibration`, `CalibrationFailedError`, `GazeTuningPanel`, `NoticeBanner`, and `MockGazeProvider` from `@gaze/core/test-utils`. Calibration uses the core defaults (no face gate, 2000 ms per dot).
+None. FIND uses only the public API: `GazeProvider` (`config={{ dwellDuration: 800 }}`), `useGaze`, `useDwell`, `useGazeEvents`, `useGazeControls`, `useCalibration`, `CalibrationFailedError`, `GazeTuningPanel`, `NoticeBanner`, and `MockGazeProvider` from `@gaze/core/test-utils`. Calibration uses the core defaults (no face gate, 2000 ms per dot).
 
 ## Things the integrator or user must do
 
@@ -13,6 +13,10 @@ None. FIND uses only the public API: `GazeProvider` (`config={{ dwellDuration: 7
 ## Spec wording that changed
 
 `.kiro/specs/find.md` still talks about SVG scenes, `svgElementId`, SVGR and the scenes Street Market and Library Interior. FIND uses PNG scenes (`public/scenes/*.png`) with invisible `div` overlays positioned from the normalized `region` values, and the scenes Beach Day, The Bedroom and The Office. Highlights are CSS colour washes on the overlay, not SVG classes. `steering/ui-and-design.md` also says SVG for FIND.
+
+## Dwell time
+
+The user set FIND's dwell to 800 ms (was 700 ms). It is `FIND_DWELL_MS` in `game/find-config.ts`, passed to core through `GazeProvider config={{ dwellDuration }}`. `.kiro/specs/find.md`, `.kiro/steering/shared-package-boundaries.md`, `docs/api.md`, `.kiro/workflow/README.md` and the hook text still say 700 ms. The merge step should update them.
 
 ## Behaviour notes
 

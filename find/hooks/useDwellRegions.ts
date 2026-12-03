@@ -11,7 +11,7 @@ export interface UseDwellRegions {
 
 /**
  * Registers every object of the scene as a Gaze Core dwell region, in viewport pixels, and calls
- * `onComplete` when core reports a finished dwell. The 700 ms duration comes from the GazeProvider
+ * `onComplete` when core reports a finished dwell. The 800 ms duration comes from the GazeProvider
  * config (FIND_GAZE_CONFIG). Core runs the timers, resets them on exit and pauses them on tracking loss.
  */
 export function useDwellRegions(scene: FindScene, rect: Rect | null, enabled: boolean, onComplete: (objectId: string) => void): UseDwellRegions {

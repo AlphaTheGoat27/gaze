@@ -10,7 +10,7 @@ const FindApp = dynamic(() => import("./FindApp").then((m) => m.FindApp), {
   loading: () => <div className="fixed inset-0 bg-background" />,
 });
 
-/** FIND selects by dwell. The 700 ms duration is set here and applied by Gaze Core. */
+/** FIND selects by dwell. The 800 ms duration is set here and applied by Gaze Core. */
 export function FindClient() {
   return (
     <GazeProvider config={FIND_GAZE_CONFIG}>

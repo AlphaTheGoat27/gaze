@@ -1,7 +1,7 @@
 import type { GazeProcessorConfig } from "@gaze/core";
 
 /** Dwell time to select an object. The dwell timer itself lives in @gaze/core. */
-export const FIND_DWELL_MS = 700;
+export const FIND_DWELL_MS = 800;
 
 /** Passed to GazeProvider. Core owns smoothing, dwell timing and events. */
 export const FIND_GAZE_CONFIG: Partial<GazeProcessorConfig> = { dwellDuration: FIND_DWELL_MS };
