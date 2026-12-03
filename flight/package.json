@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "predev": "node scripts/copy-cesium-assets.mjs",
-    "dev": "next dev",
+    "dev": "next dev -p 3001",
     "prebuild": "node scripts/copy-cesium-assets.mjs",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -p 3001",
     "test": "vitest run --coverage",
     "test:e2e": "playwright test",
     "lint": "eslint .",

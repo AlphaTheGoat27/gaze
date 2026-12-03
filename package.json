@@ -7,6 +7,7 @@
     "dev:find":    "pnpm --filter @gaze/find dev",
     "dev:judge":   "pnpm --filter @gaze/judge dev",
     "dev:landing": "pnpm --filter @gaze/landing dev",
+    "dev:all":     "pnpm --parallel --filter @gaze/landing --filter @gaze/flight --filter @gaze/find --filter @gaze/judge dev",
     "build:core":  "pnpm --filter @gaze/core build",
     "build:all":   "pnpm --filter @gaze/core build && pnpm --filter \"@gaze/flight|@gaze/find|@gaze/judge|@gaze/landing\" build",
     "test":        "pnpm -r test",
