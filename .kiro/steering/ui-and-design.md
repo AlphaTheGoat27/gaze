@@ -20,12 +20,21 @@ Apply via Tailwind CSS custom theme in each application's `tailwind.config.ts`. 
 
 ## Typography
 
-- Primary font: **Inter** (Google Fonts, `font-sans`).
-- Monospace: **JetBrains Mono** for coordinates, debug data, scores.
-- Headings: `font-light` with wide `tracking-widest` letter-spacing. All-caps for section labels.
-- Body: `font-normal`, `leading-relaxed`.
-- Never set font sizes in `px`. Use Tailwind's scale (`text-sm`, `text-base`, `text-2xl`, etc.).
+- Font stack: **Inter**, then the platform system font (SF Pro, Segoe UI Variable). No web-font download is required to build.
+- Monospace (**JetBrains Mono**, SF Mono) only for numbers that change: scores, timers, counts. Always `tabular-nums`.
+- Headings are **sentence case**, `font-semibold`, with tracking that tightens as size grows (`.type-display`: `-0.035em`, leading `1.02`; `.type-title`: `-0.02em`). No all-caps `tracking-widest` labels and no eyebrow text above headings.
+- Small labels use `.type-label` (13 px, medium, secondary colour). Body uses `.type-body` (`leading-relaxed`, 65 to 75 characters per line).
+- Never set font sizes in `px` in markup. Use Tailwind's scale or `rem`.
 
+## Design layer (every app and the landing page)
+
+Each app's `globals.css` carries the same "GAZE design layer" block, and core's `ui-styles.ts` mirrors it for the calibration overlay, notice banner and tuning panel.
+
+- **Buttons:** `.btn` plus `.btn-primary` (accent, one per screen), `.btn-secondary` (quiet glass) or `.btn-quiet` (text). Pill shaped, at least 48 px tall, `scale(0.97)` on press.
+- **Materials:** `.material` for sheets and dialogs that float over the scene, `.material-thin` for HUD chips and status pills. Use them only over a scene or globe; on plain background use `.surface-raised`.
+- **Tiles:** `.tile` for selectable routes, scenes and scenarios. `data-selected="true"` draws the accent ring.
+- **Motion:** `.enter-sheet` (rise, sharpen, settle, 460 ms ease-out) for sheets and `.enter-screen` (fade) for full screens. One entrance per screen. Reduced motion falls back to a fade; reduced transparency makes materials solid.
+- **Icons:** drawn SVG with a 1.75 px stroke. No emoji or Unicode symbols as icons.
 ## Layout principles
 
 - Full-viewport experiences. No scrolling during gameplay.
@@ -35,7 +44,7 @@ Apply via Tailwind CSS custom theme in each application's `tailwind.config.ts`. 
   - `z-30`: gaze cursor and dwell rings
   - `z-40`: modals, results screen
   - `z-50`: calibration overlay
-- Interactive regions must be at least **48 × 48 px** (gaze hit tolerance).
+- Interactive regions must be at least **48 × 48 px** (gaze hit tolerance). JUDGE danger regions at least 60 × 60 px.
 - Avoid putting critical UI near screen edges (gaze accuracy degrades at extremes).
 
 ## Gaze cursor
