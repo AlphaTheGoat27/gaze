@@ -1,0 +1,16 @@
+{
+  "id": "alpine-pass",
+  "name": "Alpine Pass",
+  "description": "Thread the high passes of the Swiss Alps, west to east.",
+  "startPosition": { "longitude": 8.3, "latitude": 46.56, "altitude": 3500 },
+  "startHeading": 80,
+  "timeLimitSeconds": 420,
+  "checkpoints": [
+    { "id": "alp-1", "longitude": 8.43, "latitude": 46.59, "altitude": 3400, "radius": 600 },
+    { "id": "alp-2", "longitude": 8.58, "latitude": 46.63, "altitude": 3300, "radius": 600 },
+    { "id": "alp-3", "longitude": 8.75, "latitude": 46.6, "altitude": 3200, "radius": 600 },
+    { "id": "alp-4", "longitude": 8.92, "latitude": 46.55, "altitude": 3300, "radius": 600 },
+    { "id": "alp-5", "longitude": 9.08, "latitude": 46.52, "altitude": 3500, "radius": 600 },
+    { "id": "alp-6", "longitude": 9.25, "latitude": 46.47, "altitude": 3800, "radius": 600 }
+  ]
+}
