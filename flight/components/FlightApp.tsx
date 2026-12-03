@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { CalibrationFailedError, useCalibration, useGaze, useGazeControls, type GazeInputSource } from "@gaze/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { configForSensitivity } from "../game/flight-config";
 import { generateRoute } from "../game/routeGenerator";
 import { DEFAULT_ROUTE_ID, ROUTES, getRoute } from "../game/routes";
 import type { FlightResult } from "../game/scoring";
@@ -9,6 +10,7 @@ import { useCesium } from "../hooks/useCesium";
 import { useFlightGame, type FlightPhase } from "../hooks/useFlightGame";
 import { useFlightInput } from "../hooks/useFlightController";
 import { useFrameLoop } from "../hooks/useFrameLoop";
+import { useTurnSensitivity } from "../hooks/useTurnSensitivity";
 import { Airplane } from "./Airplane";
 import { CheckpointRings } from "./Checkpoint";
 import { CesiumViewer } from "./CesiumViewer";
@@ -17,7 +19,7 @@ import { GazePointer } from "./GazePointer";
 import { HUD } from "./HUD";
 import { Minimap } from "./Minimap";
 import { ResultsScreen } from "./ResultsScreen";
-import { StartScreen, type StartNotice } from "./StartScreen";
+import { StartScreen } from "./StartScreen";
 import { TrackingLostOverlay } from "./TrackingLostOverlay";
 import type { CesiumViewerInstance } from "./ViewerContext";
 
@@ -34,9 +36,6 @@ const TOAST_MS = 1500;
 export function FlightApp({ autoStart = false, exposeDebug = false }: FlightAppProps) {
   const token = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
   const { cesium, error: cesiumError } = useCesium();
-  const controls = useGazeControls();
-  const calibration = useCalibration();
-  const { cameraError } = useGaze();
   const { inputRef, trackingLost } = useFlightInput();
   const loop = useFrameLoop();
 
@@ -45,8 +44,8 @@ export function FlightApp({ autoStart = false, exposeDebug = false }: FlightAppP
   const [runId, setRunId] = useState(0);
   const [count, setCount] = useState(COUNTDOWN_FROM);
   const [result, setResult] = useState<FlightResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<StartNotice | null>(null);
+  const turnSensitivity = useTurnSensitivity();
+  const flightConfig = useMemo(() => configForSensitivity(turnSensitivity.value), [turnSensitivity.value]);
   const [toast, setToast] = useState<string | null>(null);
   const viewerRef = useRef<CesiumViewerInstance | null>(null);
 
@@ -55,7 +54,7 @@ export function FlightApp({ autoStart = false, exposeDebug = false }: FlightAppP
     setPhase("results");
   }, []);
 
-  const game = useFlightGame({ loop, route, phase, runId, inputRef, onComplete: handleComplete, exposeDebug });
+  const game = useFlightGame({ loop, route, phase, runId, inputRef, config: flightConfig, onComplete: handleComplete, exposeDebug });
   const { collected, finishNow, stateRef } = game;
 
   // countdown 3 -> 2 -> 1 -> fly
@@ -93,30 +92,11 @@ export function FlightApp({ autoStart = false, exposeDebug = false }: FlightAppP
     return () => window.removeEventListener("keydown", onKey);
   }, [phase, finishNow]);
 
-  const begin = useCallback(
-    async (source: GazeInputSource): Promise<void> => {
-      setNotice(null);
-      setBusy(true);
-      try {
-        await controls.setInputSource(source);
-        await controls.start();
-        await calibration.start();
-        setResult(null);
-        setRunId((n) => n + 1);
-        setPhase("countdown");
-      } catch (err: unknown) {
-        const message = err instanceof CalibrationFailedError ? err.message : "Could not start eye tracking.";
-        setNotice({
-          message,
-          hint: "Check that the camera is allowed and free, face it in good light, then try again. You can also use the mouse.",
-        });
-      } finally {
-        setBusy(false);
-      }
-    },
-    [controls, calibration],
-  );
-
+  const startRun = useCallback((): void => {
+    setResult(null);
+    setRunId((n) => n + 1);
+    setPhase("countdown");
+  }, []);
   const relocate = useCallback(
     async (longitude: number, latitude: number): Promise<void> => {
       let groundHeight = 0;
@@ -184,16 +164,11 @@ export function FlightApp({ autoStart = false, exposeDebug = false }: FlightAppP
           routes={ROUTES}
           selectedRouteId={route.id}
           onSelectRoute={(id) => setRoute(getRoute(id))}
-          onStartWebcam={() => void begin("webcam")}
-          onStartMouse={() => void begin("mouse")}
-          busy={busy}
-          notice={
-            notice ??
-            (cameraError ? { message: cameraError.message, hint: cameraError.hint } : null)
-          }
-          onDismissNotice={() => setNotice(null)}
+          onReady={startRun}
           tokenMissing={token === ""}
           globeReady={cesium !== null}
+          turnSensitivity={turnSensitivity.value}
+          onTurnSensitivityChange={turnSensitivity.setValue}
         />
       ) : null}
 

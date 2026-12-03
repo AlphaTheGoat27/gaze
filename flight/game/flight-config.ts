@@ -5,30 +5,37 @@ import type { GazeProcessorConfig } from "@gaze/core";
  * Angles are degrees, times are seconds, distances are metres.
  */
 export interface FlightConfig {
-  /** Gaze within this fraction of full deflection does nothing. Bigger = less drift, but a larger look is needed to start a turn. */
+  /** Steering within this fraction of full deflection does nothing. Bigger = less drift, but a larger look is needed to start a turn. */
   deadZone: number;
   /**
-   * Shape of the response past the dead zone. 0 = straight line. 1 = smooth S-curve (smoothstep): small looks
-   * give very gentle corrections and the turn builds up with no sudden step at the dead-zone edge.
+   * Expo, 0..1: how much of the response past the dead zone is cubic. 0 = straight line. 0.8 = small offsets
+   * give fine, slow corrections and only large offsets give fast turns (like "expo" on an RC transmitter).
    */
-  responseCurve: number;
-  /** Gaze distance from screen centre (as a fraction of the screen) that counts as full deflection. */
+  expo: number;
+  /**
+   * Distance from screen centre that counts as full deflection, as a fraction of the screen width (x) or height (y).
+   * The same for gaze and mouse, because Gaze Core reports both as 0..1 of the viewport, so it does not depend on screen size.
+   */
   gazeRange: number;
 
-  /** Fastest turn, deg/s. */
+  /** Fastest turn at full deflection, deg/s. 30 deg/s = a full circle in 12 s. */
   maxTurnRate: number;
-  /** Fastest climb or descent (nose pitch change), deg/s. */
+  /** Fastest change of nose angle at full deflection, deg/s. */
   maxClimbRate: number;
-  /** How quickly the turn rate follows your eyes, s. Larger = heavier, smoother plane. 0.3 to 0.6 feels good. */
+  /** How quickly the turn rate follows your input, s. Larger = heavier, calmer plane. */
   turnResponseTime: number;
   /** Same for climbing and descending, s. */
   climbResponseTime: number;
+  /** When the input moves back toward the centre, turn and climb rates fall off with this shorter time, s, so the plane levels out promptly. */
+  releaseResponseTime: number;
   /** Most the turn rate can change per second, deg/s^2. Stops sudden yanks. */
   maxTurnAccel: number;
   /** Most the climb rate can change per second, deg/s^2. */
   maxClimbAccel: number;
   /** Nose is kept within +/- this many degrees. */
   maxPitch: number;
+  /** Rates smaller than this snap to exactly 0 once the input is centred, so no slow residual turn is left, deg/s. */
+  settleRate: number;
 
   /** Bank angle at the fastest turn, degrees. */
   maxBank: number;
@@ -48,19 +55,21 @@ export interface FlightConfig {
 
 export const DEFAULT_FLIGHT_CONFIG: FlightConfig = {
   deadZone: 0.08,
-  responseCurve: 1,
+  expo: 0.8,
   gazeRange: 0.4,
 
-  maxTurnRate: 45,
-  maxClimbRate: 30,
-  turnResponseTime: 0.45,
-  climbResponseTime: 0.5,
-  maxTurnAccel: 90,
-  maxClimbAccel: 60,
-  maxPitch: 30,
+  maxTurnRate: 30,
+  maxClimbRate: 12,
+  turnResponseTime: 0.6,
+  climbResponseTime: 0.7,
+  releaseResponseTime: 0.4,
+  maxTurnAccel: 40,
+  maxClimbAccel: 20,
+  maxPitch: 20,
+  settleRate: 0.2,
 
-  maxBank: 35,
-  bankResponseTime: 0.3,
+  maxBank: 30,
+  bankResponseTime: 0.5,
 
   restoreTime: 0.6,
   levelOffTime: 1.2,
@@ -70,6 +79,34 @@ export const DEFAULT_FLIGHT_CONFIG: FlightConfig = {
   maxAltitude: 20000,
 };
 
+/** "Turn sensitivity" slider in the start screen: 0 = gentle, 100 = sharp. Saved in localStorage. */
+export const TURN_SENSITIVITY = {
+  /** Slider position used until the player changes it. */
+  defaultValue: 50,
+  /** Multiplier on maxTurnRate and maxClimbRate at slider 0 (gentle) and 100 (sharp). 50 = 1x = the values above. */
+  minScale: 0.5,
+  maxScale: 1.5,
+  storageKey: "flight:turn-sensitivity",
+} as const;
+
+/** Slider position (0..100) to a rate multiplier. Linear on each side of the midpoint, so 50 is exactly 1. */
+export function sensitivityScale(position: number): number {
+  const p = Math.min(100, Math.max(0, Number.isFinite(position) ? position : TURN_SENSITIVITY.defaultValue));
+  if (p <= 50) return TURN_SENSITIVITY.minScale + ((1 - TURN_SENSITIVITY.minScale) * p) / 50;
+  return 1 + ((TURN_SENSITIVITY.maxScale - 1) * (p - 50)) / 50;
+}
+
+/** Flight config for a sensitivity slider position: scales the turn and climb rates and their acceleration caps. */
+export function configForSensitivity(position: number, base: FlightConfig = DEFAULT_FLIGHT_CONFIG): FlightConfig {
+  const k = sensitivityScale(position);
+  return {
+    ...base,
+    maxTurnRate: base.maxTurnRate * k,
+    maxClimbRate: base.maxClimbRate * k,
+    maxTurnAccel: base.maxTurnAccel * k,
+    maxClimbAccel: base.maxClimbAccel * k,
+  };
+}
 /** Chase camera. It sits behind and above the plane and follows its heading and pitch with a lag. */
 export interface ChaseCameraConfig {
   behind: number;

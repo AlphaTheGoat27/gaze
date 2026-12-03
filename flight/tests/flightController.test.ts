@@ -86,7 +86,7 @@ describe("stepFlight", () => {
       expect(Math.abs(s.pitchRate)).toBeLessThanOrEqual(DEFAULT_FLIGHT_CONFIG.maxClimbRate + 1e-9);
       expect(Math.abs(s.pitch)).toBeLessThanOrEqual(DEFAULT_FLIGHT_CONFIG.maxPitch);
     }
-    expect(s.yawRate).toBeGreaterThan(40);
+    expect(s.yawRate).toBeGreaterThan(DEFAULT_FLIGHT_CONFIG.maxTurnRate * 0.95);
   });
 
   it("does not jump: one frame of full input changes the heading by a small amount", () => {
@@ -125,7 +125,7 @@ describe("stepFlight", () => {
 
   it("banks into the turn", () => {
     const end = fly(createFlightState(START, 0), tracking(1, 0), 2);
-    expect(end.roll).toBeGreaterThan(20);
+    expect(end.roll).toBeGreaterThan(10);
     expect(end.roll).toBeLessThanOrEqual(DEFAULT_FLIGHT_CONFIG.maxBank);
   });
 
@@ -160,19 +160,27 @@ describe("helpers", () => {
   });
 });
 
-describe("response curve", () => {
-  it("is linear at curve 0 and smoothstep at curve 1", () => {
+describe("expo response curve", () => {
+  it("is linear at expo 0 and mostly cubic at expo 0.8", () => {
     expect(shapeResponse(0.5, 0)).toBeCloseTo(0.5, 6);
-    expect(shapeResponse(0.25, 1)).toBeCloseTo(0.15625, 6);
-    expect(shapeResponse(-0.25, 1)).toBeCloseTo(-0.15625, 6);
-    expect(shapeResponse(1, 1)).toBe(1);
+    expect(shapeResponse(0.5, 0.8)).toBeCloseTo(0.2 * 0.5 + 0.8 * 0.125, 6);
+    expect(shapeResponse(-0.5, 0.8)).toBeCloseTo(-0.2, 6);
+    expect(shapeResponse(1, 0.8)).toBe(1);
+  });
+
+  it("gives fine control for small offsets and fast turns only near full deflection", () => {
+    const quarter = controlFromOffset(0.25);
+    const half = controlFromOffset(0.5);
+    expect(quarter).toBeLessThan(0.06);
+    expect(half).toBeLessThan(0.22);
+    expect(controlFromOffset(0.9)).toBeGreaterThan(0.6);
   });
 
   it("starts gently past the dead zone and has no step at its edge", () => {
     const edge = DEFAULT_FLIGHT_CONFIG.deadZone;
     expect(controlFromOffset(edge)).toBe(0);
-    expect(controlFromOffset(edge + 0.01)).toBeLessThan(0.002);
     expect(controlFromOffset(edge + 0.01)).toBeGreaterThan(0);
+    expect(controlFromOffset(edge + 0.01)).toBeLessThan(0.005);
   });
 
   it("is monotonic and reaches full control at full deflection", () => {
@@ -184,6 +192,46 @@ describe("response curve", () => {
     }
     expect(controlFromOffset(1)).toBe(1);
     expect(controlFromOffset(-1)).toBe(-1);
+  });
+});
+
+describe("gentle limits", () => {
+  it("turns at most 25 to 40 deg/s, climbs gently, and caps the bank at 30 to 35 deg", () => {
+    expect(DEFAULT_FLIGHT_CONFIG.maxTurnRate).toBeGreaterThanOrEqual(25);
+    expect(DEFAULT_FLIGHT_CONFIG.maxTurnRate).toBeLessThanOrEqual(40);
+    expect(DEFAULT_FLIGHT_CONFIG.maxClimbRate).toBeLessThan(DEFAULT_FLIGHT_CONFIG.maxTurnRate);
+    expect(DEFAULT_FLIGHT_CONFIG.maxBank).toBeGreaterThanOrEqual(30);
+    expect(DEFAULT_FLIGHT_CONFIG.maxBank).toBeLessThanOrEqual(35);
+    const s = fly(createFlightState(START, 0), tracking(1, 0), 10);
+    expect(s.yawRate).toBeCloseTo(DEFAULT_FLIGHT_CONFIG.maxTurnRate, 1);
+    expect(s.roll).toBeLessThanOrEqual(DEFAULT_FLIGHT_CONFIG.maxBank);
+  });
+
+  it("needs a long, full deflection to turn all the way round", () => {
+    const s = fly(createFlightState(START, 0), tracking(1, 0), 6);
+    // At most about half a circle in 6 s, so a short look does not spin the plane round.
+    expect(s.heading).toBeLessThan(180);
+    const half = fly(createFlightState(START, 0), tracking(0.5, 0), 6);
+    expect(half.heading).toBeLessThan(40);
+  });
+
+  it("levels out with no residual turn when the input returns to the centre", () => {
+    const turning = fly(createFlightState(START, 0), tracking(1, -1), 4);
+    expect(turning.yawRate).toBeGreaterThan(20);
+    const centred = fly(turning, tracking(0, 0), 4);
+    expect(centred.yawRate).toBe(0);
+    expect(centred.pitchRate).toBe(0);
+    expect(centred.roll).toBe(0);
+    const later = fly(centred, tracking(0, 0), 2);
+    expect(later.heading).toBe(centred.heading);
+  });
+
+  it("uses the same mapping for mouse and gaze at any screen size", () => {
+    // Gaze Core reports both mouse and gaze as 0..1 of the viewport, so the pixel size drops out.
+    const small = gazeToOffset({ x: 960 / 1280, y: 200 / 800 });
+    const large = gazeToOffset({ x: 2880 / 3840, y: 540 / 2160 });
+    expect(small.offsetX).toBeCloseTo(large.offsetX, 9);
+    expect(small.offsetY).toBeCloseTo(large.offsetY, 9);
   });
 });
 

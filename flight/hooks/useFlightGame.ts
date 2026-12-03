@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { detectCheckpoints } from "../game/checkpointDetector";
+import { DEFAULT_FLIGHT_CONFIG, type FlightConfig } from "../game/flight-config";
 import { createFlightState, stepFlight } from "../game/flightController";
 import type { FrameLoop } from "../game/frameLoop";
 import { computeResult, runningScore, type FlightResult } from "../game/scoring";
@@ -34,6 +35,8 @@ interface Options {
   /** Changing this resets the run on the same route (replay). */
   runId: number;
   inputRef: MutableRefObject<FlightInput>;
+  /** Flight feel, including the turn sensitivity. Read every frame, so a change applies at once. */
+  config?: FlightConfig;
   onComplete: (result: FlightResult) => void;
   /** Publishes window.__flightDebug for the Playwright flow. */
   exposeDebug?: boolean;
@@ -59,8 +62,12 @@ function snapshot(state: FlightState, elapsed: number): HudSnapshot {
   return { altitude: state.altitude, speed: state.speed, heading: state.heading, elapsed };
 }
 
-export function useFlightGame({ loop, route, phase, runId, inputRef, onComplete, exposeDebug = false }: Options): FlightGame {
-  const stateRef = useRef<FlightState>(createFlightState(route.startPosition, route.startHeading));
+export function useFlightGame({ loop, route, phase, runId, inputRef, config = DEFAULT_FLIGHT_CONFIG, onComplete, exposeDebug = false }: Options): FlightGame {
+  const configRef = useRef(config);
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
+  const stateRef = useRef<FlightState>(createFlightState(route.startPosition, route.startHeading, configRef.current));
   const collectedRef = useRef<Set<string>>(new Set());
   const elapsedRef = useRef(0);
   const [collected, setCollected] = useState<ReadonlySet<string>>(new Set());
@@ -77,7 +84,7 @@ export function useFlightGame({ loop, route, phase, runId, inputRef, onComplete,
   // New route or replay: back to the start line.
   useEffect(() => {
     routeRef.current = route;
-    stateRef.current = createFlightState(route.startPosition, route.startHeading);
+    stateRef.current = createFlightState(route.startPosition, route.startHeading, configRef.current);
     collectedRef.current = new Set();
     elapsedRef.current = 0;
     finishedRef.current = false;
@@ -110,7 +117,7 @@ export function useFlightGame({ loop, route, phase, runId, inputRef, onComplete,
     return loop.add("simulate", (dt, now) => {
       if (finishedRef.current || dt <= 0) return;
       const r = routeRef.current;
-      stateRef.current = stepFlight(stateRef.current, inputRef.current, dt);
+      stateRef.current = stepFlight(stateRef.current, inputRef.current, dt, configRef.current);
       elapsedRef.current += dt;
 
       const hits = detectCheckpoints(stateRef.current, r.checkpoints, collectedRef.current);

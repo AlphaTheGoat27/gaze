@@ -24,19 +24,18 @@ export function applyDeadZone(value: number, deadZone: number): number {
 }
 
 /**
- * Eases a dead-zoned value (-1..1). `curve` 0 is linear, 1 is smoothstep (3t^2 - 2t^3), which starts with
- * zero slope at the dead-zone edge so crossing it gives no jolt.
+ * Expo curve on a dead-zoned value (-1..1): (1 - expo) * t + expo * t^3. expo 0 is linear. Higher expo gives
+ * finer control near the centre (slope 1 - expo) while full deflection still reaches 1.
  */
-export function shapeResponse(value: number, curve: number): number {
+export function shapeResponse(value: number, expo: number): number {
   const t = clamp(Math.abs(value), 0, 1);
-  const eased = t * t * (3 - 2 * t);
-  const k = clamp(curve, 0, 1);
-  return Math.sign(value) * ((1 - k) * t + k * eased);
+  const k = clamp(expo, 0, 1);
+  return Math.sign(value) * ((1 - k) * t + k * t * t * t);
 }
 
-/** Dead zone and then the response curve: gaze offset (-1..1) to a control fraction (-1..1). */
-export function controlFromOffset(offset: number, config: Pick<FlightConfig, "deadZone" | "responseCurve"> = DEFAULT_FLIGHT_CONFIG): number {
-  return shapeResponse(applyDeadZone(offset, config.deadZone), config.responseCurve);
+/** Dead zone and then the expo curve: steering offset (-1..1) to a control fraction (-1..1). */
+export function controlFromOffset(offset: number, config: Pick<FlightConfig, "deadZone" | "expo"> = DEFAULT_FLIGHT_CONFIG): number {
+  return shapeResponse(applyDeadZone(offset, config.deadZone), config.expo);
 }
 
 /** Converts a normalized gaze point (0..1) into steering offsets (-1..1) from the neutral point. */
@@ -70,6 +69,19 @@ export function approach(current: number, target: number, dt: number, tau: numbe
   const step = (target - current) * approachFactor(dt, tau);
   const cap = maxRate * dt;
   return current + clamp(step, -cap, cap);
+}
+
+/** Snaps a rate to its target once it is within `epsilon`, so an exponential approach ends instead of creeping forever. */
+export function settle(value: number, target: number, epsilon: number): number {
+  // "+ 0" turns -0 into 0, so a centred plane reports exactly 0.
+  return (Math.abs(value - target) < epsilon ? target : value) + 0;
+}
+
+/** Shorter time constant while a rate is easing back toward zero (input released toward the centre). */
+function responseTime(current: number, target: number, engage: number, config: Pick<FlightConfig, "releaseResponseTime">): number {
+  // Same direction (or zero) but smaller: the player is easing off. A reversal uses the normal time.
+  const releasing = Math.abs(target) < Math.abs(current) && target * current >= 0;
+  return releasing ? Math.min(engage, config.releaseResponseTime) : engage;
 }
 
 export function createFlightState(
@@ -133,15 +145,15 @@ export function stepFlight(
     targetPitchRate = clamp(-state.pitch / config.levelOffTime, -config.maxClimbRate / 2, config.maxClimbRate / 2);
   }
 
-  const yawRate = clamp(
-    approach(state.yawRate, targetYawRate, step, config.turnResponseTime, config.maxTurnAccel),
-    -config.maxTurnRate,
-    config.maxTurnRate,
+  const yawRate = settle(
+    clamp(approach(state.yawRate, targetYawRate, step, responseTime(state.yawRate, targetYawRate, config.turnResponseTime, config), config.maxTurnAccel), -config.maxTurnRate, config.maxTurnRate),
+    targetYawRate,
+    config.settleRate,
   );
-  let pitchRate = clamp(
-    approach(state.pitchRate, targetPitchRate, step, config.climbResponseTime, config.maxClimbAccel),
-    -config.maxClimbRate,
-    config.maxClimbRate,
+  let pitchRate = settle(
+    clamp(approach(state.pitchRate, targetPitchRate, step, responseTime(state.pitchRate, targetPitchRate, config.climbResponseTime, config), config.maxClimbAccel), -config.maxClimbRate, config.maxClimbRate),
+    targetPitchRate,
+    config.settleRate,
   );
 
   const heading = normalizeHeading(state.heading + yawRate * step);
@@ -151,7 +163,7 @@ export function stepFlight(
   if (pitch !== rawPitch) pitchRate = 0;
 
   const targetRoll = (yawRate / config.maxTurnRate) * config.maxBank;
-  const roll = clamp(approach(state.roll, targetRoll, step, config.bankResponseTime), -config.maxBank, config.maxBank);
+  const roll = settle(clamp(approach(state.roll, targetRoll, step, config.bankResponseTime), -config.maxBank, config.maxBank), targetRoll, config.settleRate);
 
   const moved = advancePosition(state, heading, pitch, config.speed * step);
   const altitude = clamp(moved.altitude, config.minAltitude, config.maxAltitude);

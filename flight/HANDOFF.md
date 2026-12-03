@@ -5,6 +5,8 @@
 FLIGHT otherwise uses only the frozen API: `GazeProvider`, `useGaze`, `useGazeEvents` (`gaze:move`, `gaze:lost`, `gaze:restored`), `useGazeControls`, `useCalibration`, `CalibrationFailedError`, `GazeTuningPanel`, `NoticeBanner`, and `MockGazeProvider` from `@gaze/core/test-utils`.
 
 1. **Per-app tuning defaults.** FLIGHT starts core smoothing steadier with `<GazeProvider config={FLIGHT_GAZE_CONFIG}>` (`minCutoff 0.3`, `beta 1.0`, in `game/flight-config.ts`). But `GazeTuningPanel`'s Reset and `useGazeTuning().defaults` / `isDefault` always use `DEFAULT_GAZE_TUNING` (`minCutoff 0.4`, `beta 1.5`). After Reset, FLIGHT therefore runs on the core defaults, not on its own. Request: let `GazeProvider` or `useGazeTuning({ defaults })` take per-app defaults that Reset returns to. Until then the FLIGHT preset applies only while the user has no saved tuning.
+2. **Cursor jumps when looking away.** Off-screen gaze still comes in as confident samples, which core clamps to the screen edge, so the pointer and steering run to the edge. When the eyes come back after `gaze:lost`, the One Euro filter is reset and the first sample passes through unfiltered, so the pointer jumps. Request: treat off-screen or edge-clamped estimates as low confidence, and ease the filter back in on `gaze:restored`. FLIGHT has not added its own gating for this yet (waiting on the user's confirmation).
+
 ## Things the integrator or user must do
 
 - **Lockfile.** `package.json` gained devDependencies (`eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `@vitest/coverage-v8`) so that `lint` is `eslint .` and `test` collects coverage. The sandbox had no network, so `pnpm-lock.yaml` was not regenerated. Run `pnpm install` once at the repo root and commit the lockfile before a CI or Netlify build with `--frozen-lockfile`.
@@ -32,3 +34,11 @@ Gaze smoothing stays in `@gaze/core`. FLIGHT adds plane dynamics and camera smoo
 - The minimap is a second viewer and still uses its own render loop. Its jitter does not reach the main view.
 
 All feel settings are in `game/flight-config.ts`, with comments.
+## Steering feel (after "it turns too much")
+
+- Full deflection now turns at 30 deg/s (was 45) and changes the nose at 12 deg/s (was 30). Nose is kept within 20 deg, bank is capped at 30 deg.
+- Expo 0.8 on the response: half deflection gives about 20 percent of the full rate; only a large offset gives a fast turn.
+- Rates fall off with a 0.4 s time constant when the input moves back toward the centre, then snap to exactly 0 below 0.2 deg/s, so the plane levels out with no slow residual turn.
+- Gaze and mouse use the same mapping. Gaze Core reports both as 0..1 of the viewport, so screen size does not matter.
+- "Turn sensitivity" slider on the start screen (Gentle to Sharp, saved in localStorage under `flight:turn-sensitivity`) scales the turn and climb rates from 0.5x to 1.5x.
+- The core state hooks (`useGazeControls`, `useCalibration`, `useGaze`) now live in the start screen, which is not mounted during play, so the flight view no longer re-renders on every gaze sample.
