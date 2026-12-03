@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config";
 const root = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
+  esbuild: { jsx: "automatic" },
   resolve: {
     alias: [
       { find: /^@gaze\/core\/test-utils$/, replacement: root("../gaze-core/src/test-utils/index.ts") },

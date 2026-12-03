@@ -7,8 +7,7 @@ None. FIND uses only the public API: `GazeProvider` (`config={{ dwellDuration: 7
 ## Things the integrator or user must do
 
 - **Lockfile and install.** `package.json` gained devDependencies (`eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `@vitest/coverage-v8`, `jsdom`). The sandbox had no network. Run `pnpm install --no-frozen-lockfile` at the repo root (with `$env:NODE_USE_SYSTEM_CA="1"`) and commit `pnpm-lock.yaml`.
-- **`office.png` is a copy of `beach.png`.** Both files are byte-identical (same SHA-256), so the office scene cannot be annotated from its own image. `scenes/office.json` stays with an empty `objects` list and the scene registry (`scenes/index.ts`) only offers scenes that have targets, so the player sees Beach and Bedroom. Supply a real office image, then annotate at least 5 targets and 6 distractors in `office.json` and it appears automatically.
-- **Scene regions were checked by eye** against the PNGs (beach 1536x1024, room 1672x941) and tightened. Verify in the browser that the highlight boxes sit on the objects. Set `NEXT_PUBLIC_E2E=1` and look at the glow while hovering with the mouse.
+- **Scene regions were checked by eye** against the PNGs (beach 1536x1024, room 1672x941, office 1672x941) and tightened. The office has 6 targets and 7 distractors. Verify in the browser that the highlight boxes sit on the objects. Set `NEXT_PUBLIC_E2E=1` and look at the glow while hovering with the mouse.
 - **webgazer in Next.** `next.config.mjs` aliases `webgazer` to its prebuilt CommonJS bundle, same as FLIGHT.
 
 ## Spec wording that changed

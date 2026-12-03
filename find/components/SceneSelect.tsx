@@ -19,7 +19,6 @@ export function SceneSelect({ scenes, onSelect }: SceneSelectProps) {
               onClick={() => onSelect(scene.id)}
               className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-surface text-left hover:border-accent focus-visible:border-accent"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={scene.backgroundImage} alt="" className="h-40 w-full object-cover" />
               <span className="p-4">
                 <span className="block text-sm uppercase tracking-widest text-text-primary">{scene.name}</span>

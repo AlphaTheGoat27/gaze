@@ -18,7 +18,6 @@ interface SceneCanvasProps {
 export function SceneCanvas({ scene, rect, found, activeRegionId, feedback }: SceneCanvasProps) {
   return (
     <div className="fixed inset-0 z-10 bg-background">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={scene.backgroundImage}
         alt={scene.name}

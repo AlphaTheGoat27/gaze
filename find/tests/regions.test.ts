@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitContain, regionCentreInViewport, regionSizeAtReference, regionToViewport, stageRect, viewportToScene, MIN_REGION_PX } from "../game/regions";
-import { scenes, beach, room } from "../scenes";
+import { scenes, beach, room, office } from "../scenes";
 
 describe("region geometry", () => {
   it("places the stage right of the list and below the top bar", () => {
@@ -29,21 +29,22 @@ describe("region geometry", () => {
 
   it("maps gaze into scene space and returns null outside the image", () => {
     const rect = { left: 100, top: 100, width: 800, height: 400 };
-    expect(viewportToScene(0.5, 0.5, rect, 1000, 1000)).toEqual({ x: 0.5, y: 0.75 });
+    expect(viewportToScene(0.5, 0.4, rect, 1000, 1000)).toEqual({ x: 0.5, y: 0.75 });
     expect(viewportToScene(0.01, 0.5, rect, 1000, 1000)).toBeNull();
     expect(viewportToScene(0.5, 0.5, { left: 0, top: 0, width: 0, height: 0 }, 1000, 1000)).toBeNull();
   });
 });
 
 describe("scene data", () => {
-  it("offers beach and bedroom as playable scenes", () => {
-    expect(scenes.map((s) => s.id)).toEqual(["beach", "room"]);
+  it("offers beach, bedroom and office as playable scenes", () => {
+    expect(scenes.map((s) => s.id)).toEqual(["beach", "room", "office"]);
   });
 
-  for (const scene of [beach, room]) {
+  for (const scene of [beach, room, office]) {
     describe(scene.name, () => {
-      it("has at least 5 targets", () => {
+      it("has at least 5 targets and 5 distractors", () => {
         expect(scene.objects.filter((o) => o.isTarget).length).toBeGreaterThanOrEqual(5);
+        expect(scene.objects.filter((o) => !o.isTarget).length).toBeGreaterThanOrEqual(5);
       });
       it("gives every object a unique id and a label", () => {
         const ids = scene.objects.map((o) => o.id);
