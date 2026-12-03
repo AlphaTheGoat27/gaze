@@ -5,8 +5,29 @@ export interface GazePoint {
   y: number;
 }
 
+/** Which eye the user wants the pointer to follow. "auto" picks and weights the more reliable eye. */
+export type EyeMode = "auto" | "both" | "left" | "right";
+
+/** The user's own left and right eye (not the left and right of the camera image). */
+export type EyeSide = "left" | "right";
+
+/** Which eye is driving the pointer right now. "both" means a blend of the two. */
+export type DrivingEye = EyeSide | "both";
+
+/** One eye's own gaze estimate for one frame. */
+export interface EyeSample {
+  /** 0 to 1 (may stray a little outside while the estimate is poor) */
+  x: number;
+  y: number;
+  /** This eye's aspect ratio (about 0.3 open, under 0.15 closed), when the estimator can supply it. */
+  openness?: number;
+  /** 0 to 1, how well this eye's model fitted the calibration targets. Omitted while unknown. */
+  quality?: number;
+}
+
 /** Estimator output before calibration mapping and smoothing. x and y are 0 to 1. */
 export interface RawGazePoint {
+  /** The estimator's single best point. When `leftEye` or `rightEye` is present, the engine replaces it by the fused point. */
   x: number;
   y: number;
   /** 0 to 1 */
@@ -17,6 +38,10 @@ export interface RawGazePoint {
   pose?: HeadPose;
   /** Mean eye aspect ratio of the same frame (about 0.3 open, under 0.15 closed), when the estimator can supply one. Used for blink hold. */
   eyeOpenness?: number;
+  /** The user's left eye estimate of the same frame, when the estimator can supply per-eye estimates. */
+  leftEye?: EyeSample;
+  /** The user's right eye estimate of the same frame. */
+  rightEye?: EyeSample;
 }
 
 export type CameraStatus =
@@ -64,6 +89,8 @@ export interface GazeProcessorConfig {
   trackingTimeout: number;
   /** samples below this confidence are ignored, default 0.1 */
   minConfidence: number;
+  /** Which eye drives the pointer, default "auto". Changes apply live and do not need a recalibration. */
+  eyeMode: EyeMode;
 }
 export interface GazeState {
   cameraStatus: CameraStatus;
@@ -79,6 +106,12 @@ export interface GazeState {
   eyesClosed: boolean;
   /** Latest eye aspect ratio, null when the estimator gives none (mouse input, no face). */
   eyeOpenness: number | null;
+  /** Which eye is driving the pointer. null when the estimator gives no per-eye estimates (mouse input) or tracking is lost. */
+  drivingEye: DrivingEye | null;
+  /** How much each eye is trusted, 0 to 1. null when there are no per-eye estimates. */
+  eyeConfidence: { left: number; right: number } | null;
+  /** Each eye's own point after calibration and head compensation (normalized), for debug views. null when there are no per-eye estimates. */
+  eyePoints: { left: GazePoint | null; right: GazePoint | null } | null;
   /** regionId to 0..1 */
   dwellProgress: Record<string, number>;
   isTracking: boolean;
@@ -137,4 +170,5 @@ export const DEFAULT_GAZE_CONFIG: GazeProcessorConfig = {
   dwellDuration: 700,
   trackingTimeout: 500,
   minConfidence: 0.1,
+  eyeMode: "auto",
 };

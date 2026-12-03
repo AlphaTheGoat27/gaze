@@ -2,6 +2,7 @@ import { BlinkDetector, DEFAULT_BLINK_HOLD, type BlinkHoldConfig } from "../blin
 import { GazeEventManager } from "../events/event-manager";
 import { DwellManager } from "../dwell/dwell-manager";
 import { FixationDetector } from "../fixation/fixation-detector";
+import { EyeFusion } from "../fusion/eye-fusion";
 import { HeadCompensator, type HeadCompensationConfig } from "../head/head-compensator";
 import { meanPose, type HeadPose } from "../head/head-pose";
 import { GazeProcessor } from "../processor/gaze-processor";
@@ -11,6 +12,7 @@ import {
   DEFAULT_GAZE_CONFIG,
   type DwellRegion,
   type GazePoint,
+  type EyeSide,
   type GazeProcessorConfig,
   type GazeState,
   type RawGazePoint,
@@ -47,6 +49,9 @@ const INITIAL_STATE: GazeState = {
   rawGaze: null,
   eyesClosed: false,
   eyeOpenness: null,
+  drivingEye: null,
+  eyeConfidence: null,
+  eyePoints: null,
   dwellProgress: {},
   isTracking: false,
   fps: 0,
@@ -60,7 +65,7 @@ const defaultViewport = (): { width: number; height: number } => ({
 });
 
 /**
- * Framework-free pipeline: raw -> blink check -> calibration mapping -> head compensation -> processor
+ * Framework-free pipeline: raw -> blink check -> eye fusion -> calibration mapping -> head compensation -> processor
  * (stabilizer or EMA, loss) -> fixation -> dwell -> events.
  * Feed it with feedRaw() and call tick() about every 100 ms.
  */
@@ -68,6 +73,8 @@ export class GazeEngine {
   readonly events = new GazeEventManager();
   readonly head: HeadCompensator;
   readonly blink: BlinkDetector;
+  /** Combines the per-eye estimates into the pointer position. */
+  readonly eyes: EyeFusion;
   private config: GazeProcessorConfig;
   private readonly processor: GazeProcessor;
   private readonly fixation: FixationDetector;
@@ -86,6 +93,7 @@ export class GazeEngine {
     this.head = new HeadCompensator(options.headCompensation);
     this.processor = new GazeProcessor(this.config, this.events);
     this.blink = new BlinkDetector({ ...DEFAULT_BLINK_HOLD, ...options.blinkHold });
+    this.eyes = new EyeFusion({ mode: this.config.eyeMode });
     this.fixation = new FixationDetector(this.config.fixationRadius, this.config.fixationDuration, this.fixationRelease());
     this.dwell = new DwellManager(this.events, {
       defaultDuration: this.config.dwellDuration,
@@ -136,6 +144,7 @@ export class GazeEngine {
     this.processor.setConfig(this.config);
     this.fixation.configure(this.config.fixationRadius, this.config.fixationDuration, this.fixationRelease());
     this.dwell.configure({ defaultDuration: this.config.dwellDuration });
+    if (this.eyes.mode !== this.config.eyeMode) this.eyes.setMode(this.config.eyeMode);
     this.notify();
   }
 
@@ -191,9 +200,12 @@ export class GazeEngine {
       this.holdForBlink(raw.timestamp, blink.overGrace, eyes);
       return;
     }
+    // One point from the two eyes' own estimates. Without per-eye estimates the estimator's point is used as is.
+    const fusion = raw.leftEye || raw.rightEye ? this.eyes.update(raw.leftEye, raw.rightEye, raw.timestamp) : null;
+    const fused: RawGazePoint = fusion ? { ...raw, x: fusion.point.x, y: fusion.point.y } : raw;
     // Closed-eye frames are never forwarded, so calibration does not learn from them.
-    for (const l of [...this.rawListeners]) l(raw);
-    const mapped = this.mapping ? { ...raw, ...applyMapping(this.mapping, raw) } : raw;
+    for (const l of [...this.rawListeners]) l(fused);
+    const mapped = this.mapping ? { ...fused, ...applyMapping(this.mapping, fused) } : fused;
     for (const c of this.captures) {
       c.points.push({ x: mapped.x, y: mapped.y });
       if (raw.pose) c.poses.push(raw.pose);
@@ -201,6 +213,7 @@ export class GazeEngine {
     // Head compensation shifts the point; a head far from the calibration pose scales confidence to 0.
     const comp = this.head.compensate({ x: mapped.x, y: mapped.y }, raw.pose);
     const compensated: RawGazePoint = { ...mapped, ...comp.point, confidence: mapped.confidence * comp.confidenceFactor };
+    const eyeDebug = fusion ? this.eyeDebug(raw, mapped, compensated) : null;
     const wasTracking = this.processor.isTracking;
     const { width, height } = this.getViewport();
     const smoothed = this.processor.process(compensated, height > 0 ? width / height : 1);
@@ -220,6 +233,9 @@ export class GazeEngine {
     this.state = {
       ...this.state,
       ...eyes,
+      drivingEye: fusion?.driving ?? null,
+      eyeConfidence: fusion?.confidence ?? null,
+      eyePoints: eyeDebug,
       gaze: smoothed,
       rawGaze: { x: Math.min(1, Math.max(0, compensated.x)), y: Math.min(1, Math.max(0, compensated.y)) },
       confidence: this.processor.confidence,
@@ -246,6 +262,7 @@ export class GazeEngine {
     this.processor.reset();
     this.fixation.reset();
     this.blink.reset();
+    this.eyes.reset();
     this.frameTimes = [];
     this.state = {
       ...this.state,
@@ -253,6 +270,9 @@ export class GazeEngine {
       rawGaze: null,
           eyesClosed: false,
       eyeOpenness: null,
+      drivingEye: null,
+      eyeConfidence: null,
+      eyePoints: null,
       confidence: 0,
       isFixating: false,
       isTracking: false,
@@ -270,7 +290,10 @@ export class GazeEngine {
       ...this.state,
       gaze: null,
       rawGaze: null,
-          confidence: 0,
+      drivingEye: null,
+      eyeConfidence: null,
+      eyePoints: null,
+      confidence: 0,
       isFixating: false,
       isTracking: false,
       dwellProgress: this.dwell.progress,
@@ -295,6 +318,22 @@ export class GazeEngine {
     }
     this.state = { ...this.state, ...eyes, dwellProgress: this.dwell.progress, fps: this.fps(now) };
     this.notify();
+  }
+
+  /**
+   * Each eye's own point in screen terms: the same calibration mapping as the fused point, then the same
+   * head-compensation shift, so the debug dots are directly comparable with the cursor.
+   */
+  private eyeDebug(raw: RawGazePoint, mapped: GazePoint, compensated: GazePoint): { left: GazePoint | null; right: GazePoint | null } {
+    const shift = { x: compensated.x - mapped.x, y: compensated.y - mapped.y };
+    const place = (side: EyeSide): GazePoint | null => {
+      const s = side === "left" ? raw.leftEye : raw.rightEye;
+      if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.y)) return null;
+      const m = this.mapping ? applyMapping(this.mapping, s) : { x: s.x, y: s.y };
+      return { x: Math.min(1, Math.max(0, m.x + shift.x)), y: Math.min(1, Math.max(0, m.y + shift.y)) };
+    };
+
+    return { left: place("left"), right: place("right") };
   }
 
   private fixationRelease(): number {

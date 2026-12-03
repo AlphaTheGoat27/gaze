@@ -46,6 +46,16 @@ export function eyeAspectRatio(landmarks: FaceLandmarks | null | undefined): num
   return (r + l) / 2;
 }
 
+/**
+ * Eye aspect ratio of each eye on its own. "left" and "right" are the user's own eyes (FaceMesh labels
+ * the person's right eye "right", which sits on the left of the un-mirrored image). A side is null when
+ * its landmarks are missing or degenerate.
+ */
+export function eyeAspectRatios(landmarks: FaceLandmarks | null | undefined): { left: number | null; right: number | null } {
+  if (!landmarks || landmarks.length < MIN_LANDMARKS) return { left: null, right: null };
+  return { left: eyeRatio(landmarks, EYE_LANDMARKS.left), right: eyeRatio(landmarks, EYE_LANDMARKS.right) };
+}
+
 export interface BlinkHoldConfig {
   /** Hold the pointer and dwell during a blink. Default true. Detection still runs (for eyesClosed) when false. */
   enabled: boolean;

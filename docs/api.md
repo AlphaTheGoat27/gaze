@@ -25,6 +25,8 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 
 > **Stability and blink hold (additions).** `GazeProcessorConfig` gains `minCutoff`, `beta`, `dCutoff`, `medianWindow` and `holdConfidence`. `GazeState` gains `rawGaze`, `eyesClosed` and `eyeOpenness`. `useGazeControls()` gains `blinkHold`, `setBlinkHold`, `config` and `configure`. `RawGazePoint` and `MockGazeScript` gain an optional `eyeOpenness`. `GazeProvider` `runtimeOptions` accepts `blinkHold`. New exports: `DEFAULT_BLINK_HOLD` and the type `BlinkHoldConfig`.
 
+> **Eye selection (additions only, after real-webcam testing).** The pointer no longer needs both eyes to agree. The WebGazer estimator now also trains one regression per eye with the same calibration, and a pure fusion stage in core combines them (see "Eye selection" below). `GazeProcessorConfig` gains `eyeMode` (`"auto" | "both" | "left" | "right"`, default `"auto"`). `GazeState` gains `drivingEye`, `eyeConfidence` and `eyePoints`. `GazeTuningSettings` gains `eyeMode`, and `GazeTuningPanel` gains an "Eye to follow" choice (saved under the same `"gaze:tuning"` key; old saves without it load as `"auto"`). `RawGazePoint` and `MockGazeScript` gain optional `leftEye` and `rightEye`. New exports: `EyeFusion`, `DEFAULT_EYE_FUSION`, `EYE_MODES`, `isEyeMode`, `EYE_MODE_OPTIONS`, and the types `EyeMode`, `EyeSide`, `EyeSample`, `DrivingEye`, `EyeFusionConfig`, `EyeFusionResult`. Nothing was removed or renamed. Source-compatibility note: `eyeMode` is a required field of `GazeProcessorConfig` and `GazeTuningSettings`, and the three new fields are required in `GazeState`. Code that builds a complete object of one of these types by hand needs the new field. No application does.
+>
 > **One smoothing mode, user tuning (breaking, before the API freeze).** After real-webcam testing, adaptive smoothing (median spike filter plus One Euro filter) is the only smoothing. Removed: `GazeProcessorConfig.smoothingAlpha` (the fixed-alpha EMA had no remaining use), `stability`, `lockRadius`, `lockReleaseRadius`, `lockDuration` and `lockReleaseSamples`, `GazeState.isLocked`, and the type `GazeStabilityMode`. No application used any of them. Smoothing values passed to `config` or `configure` are now clamped to `GAZE_CONFIG_LIMITS`. New exports: `GazeTuningPanel`, `useGazeTuning`, `DEFAULT_GAZE_TUNING`, `GAZE_TUNING_STORAGE_KEY`, `GAZE_TUNING_SLIDER_RANGES`, the slider mapping functions, `sanitizeGazeTuning`, `loadGazeTuning`, `saveGazeTuning`, `clearGazeTuning`, `sanitizeGazeConfig`, `GAZE_CONFIG_LIMITS` and the types `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`. `@gaze/core/test-utils` adds `FAST_SMOOTHING_CONFIG`.
 
 ---
@@ -40,7 +42,7 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 | `useGazeEvents` | hook | Subscribe to `GazeEvent`s |
 | `useGazeControls` | hook | Start or stop tracking, switch webcam or mouse input, turn head compensation on or off, recenter |
 | `useHeadPose` | hook | Live head pose, its change since calibration and the correction being applied |
-| `useGazeTuning` | hook | Read and change the user tuning (steadiness, catch-up speed, blink hold, head compensation) with localStorage persistence |
+| `useGazeTuning` | hook | Read and change the user tuning (eye to follow, steadiness, catch-up speed, blink hold, head compensation) with localStorage persistence |
 | `GazeTuningPanel` | component | Collapsible side panel for the user tuning, plain-language labels |
 | `GazeDebugOverlay` | component | Developer overlay: cursor, status, dwell readout |
 | `CalibrationOverlay` | component | The calibration UI (`GazeProvider` already renders it) |
@@ -54,8 +56,10 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 | `GAZE_TUNING_SLIDER_RANGES` | const | Value range covered by each tuning slider |
 | `minCutoffFromSteadiness`, `steadinessFromMinCutoff`, `betaFromCatchUp`, `catchUpFromBeta`, `dCutoffFromMovementDetection`, `movementDetectionFromDCutoff` | functions | Slider position (0 to 100) to value and back |
 | `sanitizeGazeTuning`, `loadGazeTuning`, `saveGazeTuning`, `clearGazeTuning` | functions | Validate and persist tuning settings |
-| `sanitizeGazeConfig`, `GAZE_CONFIG_LIMITS` | function, const | Clamp smoothing values into their valid ranges |
-| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `BlinkHoldConfig`, `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
+| `sanitizeGazeConfig`, `GAZE_CONFIG_LIMITS` | function, const | Clamp smoothing values into their valid ranges and reject an unknown `eyeMode` |
+| `EyeFusion`, `DEFAULT_EYE_FUSION` | class, const | The pure fusion stage that turns the two eye estimates into one point. Usable on its own and in tests |
+| `EYE_MODES`, `isEyeMode`, `EYE_MODE_OPTIONS` | const, function, const | The four eye modes, a type guard, and the panel's labels |
+| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `EyeMode`, `EyeSide`, `EyeSample`, `DrivingEye`, `EyeFusionConfig`, `EyeFusionResult`, `BlinkHoldConfig`, `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
 
 ---
 
@@ -109,6 +113,9 @@ interface GazeState {
   rawGaze: { x: number; y: number } | null; // calibrated, head-compensated gaze before smoothing (debug views)
   eyesClosed: boolean;                   // eyes closed for at least blinkHold.minClosedMs, face still visible
   eyeOpenness: number | null;            // latest eye aspect ratio, null without a face mesh (mouse, mock)
+  drivingEye: "left" | "right" | "both" | null; // which eye the pointer follows now. null without per-eye estimates or while tracking is lost
+  eyeConfidence: { left: number; right: number } | null; // trust in each eye, 0-1. null without per-eye estimates
+  eyePoints: { left: GazePoint | null; right: GazePoint | null } | null; // each eye's own point after calibration and head compensation (debug views)
   dwellProgress: Record<string, number>; // regionId -> 0-1
   isTracking: boolean;
   fps: number;                           // raw samples in the last second
@@ -344,11 +351,14 @@ interface GazeProcessorConfig {
   dwellDuration: number;     // ms, default 700
   trackingTimeout: number;   // ms without a valid sample before gaze:lost, default 500
   minConfidence: number;     // samples below this confidence are ignored, default 0.1
+  eyeMode: EyeMode;          // which eye drives the pointer, default "auto". Changes live, no recalibration. Unknown values become "auto"
 }
 
 const GAZE_CONFIG_LIMITS: { minCutoff, beta, dCutoff, medianWindow, holdConfidence }; // each { min, max }
 function sanitizeGazeConfig(config: GazeProcessorConfig): GazeProcessorConfig; // clamps; NaN/Infinity -> default
 ```
+
+**Eye selection.** `eyeMode` chooses which eye the pointer follows: `"auto"` (default) weights the more reliable eye and sticks with it unless the other is clearly better for a while, `"both"` is a reliability-weighted blend, `"left"` and `"right"` follow that eye only (the user's own left and right, not the camera image's). Change it with `useGazeControls().configure({ eyeMode: "left" })` or, for end users, the "Eye to follow" choice in `GazeTuningPanel`. In `"auto"` and `"both"` the output never drops out when the eyes disagree: it follows the more reliable eye. With a mouse input, or a WebGazer that cannot take extra regressions, there are no per-eye estimates and `eyeMode` has no effect.
 
 **Smoothing.** There is one smoothing behaviour. Each sample goes through a 5-sample rolling median that drops single-frame spikes, then a One Euro filter. The filter smooths heavily while gaze is slow and lightly while it moves fast, so the pointer is steady on one spot and still follows a jump within about 200 ms at the defaults. x is scaled by the aspect ratio, so the speed term is the same in every direction. `holdConfidence` samples do not refresh the loss timer, so a stream of only doubtful samples still ends in `gaze:lost`. Change values at runtime with `useGazeControls().configure({ minCutoff })` or, for end users, `GazeTuningPanel`. The engine clamps every smoothing value with `sanitizeGazeConfig`, both at construction and in `configure`. The defaults were chosen against scripted noise and then confirmed as comfortable by one user on one webcam. They are not verified across hardware.
 
@@ -356,12 +366,13 @@ function sanitizeGazeConfig(config: GazeProcessorConfig): GazeProcessorConfig; /
 
 ## User tuning: `GazeTuningPanel` and `useGazeTuning()`
 
-A collapsible side panel that lets each user adjust how the pointer feels. Changes apply live, with no recalibration. They are saved in `localStorage` under `"gaze:tuning"` and restored when the page loads. Only the five numbers and booleans in `GazeTuningSettings` are stored, never camera data. Render it anywhere inside `GazeProvider`. It sits at z-index 40: above the gaze cursor (30), below the calibration overlay (50). Every control is a native `<input>` with a `<label>`, so it works with the keyboard (Tab, arrow keys, Home and End) and screen readers. Every target is at least 48 px (3rem) tall.
+A collapsible side panel that lets each user adjust how the pointer feels. Changes apply live, with no recalibration. They are saved in `localStorage` under `"gaze:tuning"` and restored when the page loads. Only the six numbers, booleans and eye-mode choice in `GazeTuningSettings` are stored, never camera data. Render it anywhere inside `GazeProvider`. It sits at z-index 40: above the gaze cursor (30), below the calibration overlay (50). Every control is a native `<input>` with a `<label>`, so it works with the keyboard (Tab, arrow keys, Home and End) and screen readers. Every target is at least 48 px (3rem) tall.
 
 | Panel label | Setting | Slider direction | Helper text (shortened) |
 |---|---|---|---|
 | Steadiness | `minCutoff` (Hz) | left "More responsive", right "More steady". Inverted: right = lower Hz | Higher holds the pointer still on one spot, but reacts a little slower to small movements |
 | Catch-up speed | `beta` | left "Smoother", right "Quicker" | How quickly the pointer catches up when you look somewhere new |
+| Eye to follow | `eyeMode` | radio group: "Automatic (best eye)", "Both eyes", "Left eye only", "Right eye only" | If the pointer is hard to control, try following just one eye. Applies right away |
 | Hold pointer when eyes close | `blinkHold` | checkbox | Keeps the pointer where you last looked during a blink |
 | Follow head movement | `headCompensation` | checkbox | Corrects for small head movements after calibration |
 | Advanced > Movement detection | `dCutoff` (Hz) | left "Calmer", right "Quicker" | How fast the pointer notices that you started or stopped moving |
@@ -393,8 +404,9 @@ interface GazeTuningSettings {
   dCutoff: number;          // Hz
   blinkHold: boolean;
   headCompensation: boolean;
+  eyeMode: EyeMode;         // "auto" | "both" | "left" | "right"
 }
-const DEFAULT_GAZE_TUNING: Readonly<GazeTuningSettings>; // { minCutoff: 0.4, beta: 1.5, dCutoff: 1, blinkHold: true, headCompensation: true }
+const DEFAULT_GAZE_TUNING: Readonly<GazeTuningSettings>; // { minCutoff: 0.4, beta: 1.5, dCutoff: 1, blinkHold: true, headCompensation: true, eyeMode: "auto" }
 const GAZE_TUNING_STORAGE_KEY = "gaze:tuning";
 type GazeTuningStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -427,7 +439,44 @@ function saveGazeTuning(settings: GazeTuningSettings, storage?: GazeTuningStorag
 function clearGazeTuning(storage?: GazeTuningStorage | null): void;
 ```
 
-An app that wants its own UI can call `useGazeTuning()` and build controls from the mapping functions. Saved settings are restored once per `GazeProvider` runtime, the first time the hook mounts, so the restore cannot undo later changes. Values in `localStorage` override the app's `config` for the four tuning settings. An app that must force a value should call `configure` after mount or pass `persist={false}`.
+An app that wants its own UI can call `useGazeTuning()` and build controls from the mapping functions. Saved settings are restored once per `GazeProvider` runtime, the first time the hook mounts, so the restore cannot undo later changes. Values in `localStorage` override the app's `config` for the five tuning settings. An app that must force a value should call `configure` after mount or pass `persist={false}`.
+
+---
+
+## Eye selection
+
+Real-webcam testing showed that the pointer only landed where the user looked when both eyes pointed at it. The cause is how WebGazer builds its estimate: it glues the left and right eye image into one feature vector and fits one regression, so one eye that looks somewhere else (for example because the eyes converge on a near screen) pulls the whole estimate off. `@gaze/core` now fits one regression per eye (`src/estimator/eye-regression.ts`, trained by the same 9-point calibration, no extra step) and combines them in a pure stage (`src/fusion/eye-fusion.ts`).
+
+Each eye gets a reliability from 0 to 1: how well its model predicted calibration places it was not trained on, times how open the eye is (eye aspect ratio, a closed eye counts for nothing), times a range check (a point far off screen is junk), times stability (an eye whose estimate jumps around counts for less).
+
+| Mode | Behaviour |
+|---|---|
+| `"auto"` (default) | Weights the more reliable eye. Keeps following the same eye unless the other is clearly better (1.3x) for at least 600 ms, so near-equal eyes do not flip-flop. |
+| `"both"` | Reliability-weighted blend with no favourite. |
+| `"left"`, `"right"` | Follows only that eye (the user's own). Applies on the next frame. |
+
+In `"auto"` and `"both"`, while the eyes are closer than 8 % of the screen the output is a plain reliability-weighted blend. Beyond that the weighting sharpens smoothly toward the more reliable eye (fully at 16 %). The output never drops out because the eyes disagree. If one eye has no estimate (a blink dropped it, or its model is not ready) the output follows the other, whatever the mode. Weights change gradually (about 150 ms), so switching eyes does not make the pointer jump.
+
+```typescript
+class EyeFusion {
+  constructor(config?: Partial<EyeFusionConfig>);   // DEFAULT_EYE_FUSION holds the defaults
+  readonly mode: EyeMode;
+  setMode(mode: EyeMode): void;
+  configure(partial: Partial<EyeFusionConfig>): void;
+  reset(): void;
+  /** left and right are the user's own eyes. null when neither has a usable estimate. timestamp in ms. */
+  update(left: EyeSample | null | undefined, right: EyeSample | null | undefined, timestamp: number): EyeFusionResult | null;
+}
+interface EyeFusionResult {
+  point: GazePoint;                              // inside 0..1
+  driving: "left" | "right" | "both";
+  confidence: { left: number; right: number };  // 0..1
+  weights: { left: number; right: number };      // sums to 1
+  disagree: boolean;                             // eyes further apart than agreeDistance
+}
+```
+
+The engine runs the fusion before the calibration mapping, so calibration, head compensation, blink hold, smoothing, fixation and dwell all see the fused point. The calibration mapping is fitted to the fused point of the mode in use during calibration; switching modes later reuses it. WebGazer's own combined estimate stays as a fallback for when per-eye estimates are missing. See `gaze-core/README.md` ("Eye selection") for the reasoning and limits. Whether this fixes the problem on a given person's face and webcam has to be checked by that person: it has not been verified on hardware.
 
 ---
 ## Blink hold
@@ -494,7 +543,15 @@ interface CalibrationUiState {
 
 ```typescript
 interface GazePoint { x: number; y: number }
-interface RawGazePoint { x: number; y: number; confidence: number; timestamp: number; pose?: HeadPose; eyeOpenness?: number }
+interface RawGazePoint {
+  x: number; y: number; confidence: number; timestamp: number; pose?: HeadPose; eyeOpenness?: number;
+  leftEye?: EyeSample;   // the user's left eye's own estimate, when the estimator supplies per-eye estimates
+  rightEye?: EyeSample;
+}
+interface EyeSample { x: number; y: number; openness?: number /* this eye's aspect ratio */; quality?: number /* 0-1, calibration fit */ }
+type EyeMode = "auto" | "both" | "left" | "right";
+type EyeSide = "left" | "right";
+type DrivingEye = EyeSide | "both";
 type GazeInputSource = "webcam" | "mouse";
 type CameraStatus = "idle" | "requesting" | "active" | "denied" | "error" | "disconnected";
 type CalibrationStatus = "idle" | "running" | "complete" | "failed";
@@ -519,6 +576,8 @@ interface MockGazeScript {
   confidence?: number;  // default 1
   pose?: HeadPose;      // head pose for this step, to test head compensation without a camera
   eyeOpenness?: number; // eye aspect ratio for this step (0.3 open, 0.05 closed), to test blink hold
+  leftEye?: EyeSample;  // the left eye's own estimate for this step, to test eye fusion without a camera
+  rightEye?: EyeSample;
 }
 
 interface MockGazeProviderProps {

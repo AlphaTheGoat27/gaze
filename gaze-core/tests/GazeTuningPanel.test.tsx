@@ -30,6 +30,7 @@ function EngineProbe() {
       <span data-testid="dCutoff">{config.dCutoff}</span>
       <span data-testid="blink">{blinkHold ? "on" : "off"}</span>
       <span data-testid="head">{headCompensation ? "on" : "off"}</span>
+      <span data-testid="eye">{config.eyeMode}</span>
     </div>
   );
 }
@@ -134,6 +135,39 @@ describe("GazeTuningPanel", () => {
     expect(screen.getByTestId("blink").textContent).toBe("off");
     expect(screen.getByTestId("head").textContent).toBe("on");
     expect((screen.getByRole("checkbox", { name: "Hold pointer when eyes close" }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("offers the eye to follow in plain language, with Automatic selected by default", () => {
+    renderPanel(memoryStorage());
+    expect(screen.getByRole("group", { name: "Eye to follow" })).toBeTruthy();
+    const names = ["Automatic (best eye)", "Both eyes", "Left eye only", "Right eye only"];
+    for (const name of names) expect(screen.getByRole("radio", { name })).toBeTruthy();
+    expect((screen.getByRole("radio", { name: "Automatic (best eye)" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/If the pointer is hard to control, try following just one eye/)).toBeTruthy();
+    expect(screen.getByTestId("eye").textContent).toBe("auto");
+  });
+
+  it("choosing an eye applies live to the running engine and is saved with the other settings", async () => {
+    const storage = memoryStorage();
+    renderPanel(storage);
+    fireEvent.click(screen.getByRole("radio", { name: "Left eye only" }));
+    await waitFor(() => expect(screen.getByTestId("eye").textContent).toBe("left"));
+    expect((screen.getByRole("radio", { name: "Left eye only" }) as HTMLInputElement).checked).toBe(true);
+    expect(JSON.parse(storage.data.get(GAZE_TUNING_STORAGE_KEY) ?? "{}")).toMatchObject({ eyeMode: "left", minCutoff: 0.4 });
+    fireEvent.click(screen.getByRole("radio", { name: "Right eye only" }));
+    await waitFor(() => expect(screen.getByTestId("eye").textContent).toBe("right"));
+    fireEvent.click(screen.getByRole("radio", { name: "Both eyes" }));
+    await waitFor(() => expect(screen.getByTestId("eye").textContent).toBe("both"));
+  });
+
+  it("restores a saved eye choice on load, and Reset returns to Automatic", async () => {
+    const storage = memoryStorage({ [GAZE_TUNING_STORAGE_KEY]: JSON.stringify({ eyeMode: "right" }) });
+    renderPanel(storage);
+    await waitFor(() => expect(screen.getByTestId("eye").textContent).toBe("right"));
+    expect((screen.getByRole("radio", { name: "Right eye only" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    await waitFor(() => expect(screen.getByTestId("eye").textContent).toBe("auto"));
+    expect(storage.data.has(GAZE_TUNING_STORAGE_KEY)).toBe(false);
   });
 
   it("calls onOpenChange and follows a controlled open prop", () => {

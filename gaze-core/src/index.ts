@@ -11,7 +11,7 @@ export type { GazeControls } from "./hooks/useGazeControls";
 export { useHeadPose } from "./hooks/useHeadPose";
 export { useGazeTuning } from "./hooks/useGazeTuning";
 export type { GazeTuning, UseGazeTuningOptions } from "./hooks/useGazeTuning";
-export { GazeTuningPanel } from "./components/GazeTuningPanel";
+export { GazeTuningPanel, EYE_MODE_OPTIONS } from "./components/GazeTuningPanel";
 export type { GazeTuningPanelProps } from "./components/GazeTuningPanel";
 export {
   DEFAULT_GAZE_TUNING,
@@ -29,7 +29,9 @@ export {
   clearGazeTuning,
 } from "./tuning/tuning-settings";
 export type { GazeTuningSettings, GazeTuningStorage } from "./tuning/tuning-settings";
-export { sanitizeGazeConfig, GAZE_CONFIG_LIMITS } from "./processor/sanitize-config";
+export { sanitizeGazeConfig, GAZE_CONFIG_LIMITS, EYE_MODES, isEyeMode } from "./processor/sanitize-config";
+export { EyeFusion, DEFAULT_EYE_FUSION } from "./fusion/eye-fusion";
+export type { EyeFusionConfig, EyeFusionResult } from "./fusion/eye-fusion";
 export { GazeDebugOverlay } from "./components/GazeDebugOverlay";
 export { CalibrationOverlay } from "./calibration/CalibrationOverlay";
 export type { CalibrationOverlayProps } from "./calibration/CalibrationOverlay";
@@ -49,7 +51,11 @@ export type {
   CameraStatus,
   DwellOptions,
   DwellRegion,
+  DrivingEye,
   DwellState,
+  EyeMode,
+  EyeSample,
+  EyeSide,
   GazeEvent,
   GazeEventHandler,
   GazeEventPayload,

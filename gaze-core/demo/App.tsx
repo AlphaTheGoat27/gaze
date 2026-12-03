@@ -25,6 +25,9 @@ const C = {
 } as const;
 
 const QUALITY_COLOR: Record<CalibrationQuality, string> = { poor: C.danger, acceptable: C.warning, good: C.success };
+/** Dot colours: the left eye, the right eye, and the raw fused point. The smoothed cursor stays a white ring. */
+const LEFT_EYE_COLOR = C.accent;
+const RIGHT_EYE_COLOR = C.success;
 const REGION_ID = "dwell-test";
 const REGION_SIZE = 220;
 const RING = 2 * Math.PI * 54;
@@ -114,6 +117,37 @@ function useRegion(ref: RefObject<HTMLDivElement | null>): DwellRegion[] {
   return region ? [region] : [];
 }
 
+interface EyeDotProps {
+  point: { x: number; y: number };
+  color: string;
+  label: string;
+}
+
+/** One eye's own point, so you can see where the two eyes disagree. */
+function EyeDot({ point, color, label }: EyeDotProps) {
+  return (
+    <div
+      aria-hidden="true"
+      data-eye-dot={label}
+      style={{
+        position: "fixed",
+        zIndex: 30,
+        left: 0,
+        top: 0,
+        width: 12,
+        height: 12,
+        marginLeft: -6,
+        marginTop: -6,
+        borderRadius: "50%",
+        background: color,
+        opacity: 0.85,
+        pointerEvents: "none",
+        transform: `translate(${point.x}px, ${point.y}px)`,
+      }}
+    />
+  );
+}
+
 export function App() {
   const gaze = useGaze();
   const controls = useGazeControls();
@@ -127,6 +161,7 @@ export function App() {
   const { progress, completedRegionId } = useDwell(regions, { cooldown: 1000 });
   const [completions, setCompletions] = useState(0);
   const [calibrationError, setCalibrationError] = useState<string | null>(null);
+  const [showEyeDots, setShowEyeDots] = useState(true);
   const { on } = useGazeEvents();
 
   useEffect(() => on("gaze:dwell-complete", ({ regionId }) => regionId === REGION_ID && setCompletions((n) => n + 1)), [on]);
@@ -158,6 +193,9 @@ export function App() {
   }, [controls]);
 
   const cursor = gaze.gaze ? { x: gaze.gaze.x * window.innerWidth, y: gaze.gaze.y * window.innerHeight } : null;
+  const toPixels = (p: GazePoint | null | undefined): { x: number; y: number } | null => (p ? { x: p.x * window.innerWidth, y: p.y * window.innerHeight } : null);
+  const leftEyeDot = toPixels(gaze.eyePoints?.left);
+  const rightEyeDot = toPixels(gaze.eyePoints?.right);
   const rawDot = gaze.rawGaze ? { x: gaze.rawGaze.x * window.innerWidth, y: gaze.rawGaze.y * window.innerHeight } : null;
   const outputJitter = useJitter(gaze.gaze);
   const rawJitter = useJitter(gaze.rawGaze);
@@ -202,6 +240,10 @@ export function App() {
           />
           Blink hold
         </label>
+        <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: 48, cursor: "pointer" }}>
+          <input type="checkbox" checked={showEyeDots} onChange={(e) => setShowEyeDots(e.target.checked)} style={{ width: 20, height: 20 }} />
+          Eye dots
+        </label>
         <button type="button" style={{ ...button, background: C.border }} onClick={() => void recenter()} disabled={recentering}>
           Recenter
         </button>
@@ -228,6 +270,27 @@ export function App() {
           {gaze.eyesClosed && !controls.blinkHold && <span style={{ color: C.muted }}> hold off</span>}
         </div>
         <div>EAR: {gaze.eyeOpenness === null ? "n/a" : gaze.eyeOpenness.toFixed(3)}</div>
+        <div>
+          eye mode: {controls.config.eyeMode}
+          {gaze.drivingEye && (
+            <>
+              {" "}
+              (following <span style={{ color: C.text }}>{gaze.drivingEye === "both" ? "both eyes" : `${gaze.drivingEye} eye`}</span>)
+            </>
+          )}
+        </div>
+        {gaze.eyeConfidence ? (
+          <>
+            <div>
+              <span style={{ color: LEFT_EYE_COLOR }}>left eye</span> confidence: {gaze.eyeConfidence.left.toFixed(2)}
+            </div>
+            <div>
+              <span style={{ color: RIGHT_EYE_COLOR }}>right eye</span> confidence: {gaze.eyeConfidence.right.toFixed(2)}
+            </div>
+          </>
+        ) : (
+          <div style={{ color: C.muted }}>per-eye: n/a (camera needed)</div>
+        )}
         <div>gaze: {gaze.gaze ? `${gaze.gaze.x.toFixed(3)}, ${gaze.gaze.y.toFixed(3)}` : "none"}</div>
         {(gaze.error ?? calibrationError) && <div style={{ color: C.danger, maxWidth: 260 }}>error: {gaze.error ?? calibrationError}</div>}
         {!running && <div style={{ color: C.muted }}>Press start to begin.</div>}
@@ -282,7 +345,10 @@ export function App() {
           jitter (1 s): <span style={{ color: C.success }}>{outputJitter === null ? "n/a" : `${outputJitter.toFixed(1)} px`}</span> cursor,{" "}
           <span style={{ color: C.muted }}>{rawJitter === null ? "n/a" : `${rawJitter.toFixed(1)} px`} raw</span>
         </div>
-        <div style={{ color: C.muted }}>small dot = raw gaze, ring = smoothed cursor</div>
+        <div style={{ color: C.muted }}>
+          yellow dot = raw gaze, ring = smoothed cursor, <span style={{ color: LEFT_EYE_COLOR }}>blue</span> = left eye, <span style={{ color: RIGHT_EYE_COLOR }}>green</span> = right
+          eye
+        </div>
       </div>
 
       <div style={{ ...panel, ...mono, bottom: 24, left: 24, minWidth: 260 }}>
@@ -297,7 +363,7 @@ export function App() {
 
       <div style={{ ...panel, bottom: 24, right: 24, maxWidth: 340, color: C.muted, fontSize: "0.85rem", lineHeight: 1.6 }}>
         Look at the box in the middle for 1.5 s to complete a dwell. To compare head compensation, calibrate, then
-        move your head while watching the box with the checkbox on and off. Recenter fixes remaining drift. Open TUNING on the right to change Steadiness and Catch-up speed live: hold your eyes on one spot and watch the jitter readout, then look between targets to feel the lag. Your choices are saved in this browser. Blink a few times with Blink hold on and off. Accuracy
+        move your head while watching the box with the checkbox on and off. Recenter fixes remaining drift. Open TUNING on the right to change Steadiness and Catch-up speed live: hold your eyes on one spot and watch the jitter readout, then look between targets to feel the lag. Your choices are saved in this browser. Blink a few times with Blink hold on and off. If the pointer only lands when both eyes agree, open TUNING and try Eye to follow: the blue and green dots show where each eye points, and the status panel shows which eye is driving the cursor. Accuracy
         depends on your camera, lighting and calibration. It has not been verified automatically: check it yourself with a real webcam.
       </div>
 
@@ -357,6 +423,9 @@ export function App() {
           <div style={{ position: "absolute", left: "50%", top: "50%", width: 16, height: 16, marginLeft: -8, marginTop: -8, borderRadius: "50%", background: "#fff" }} />
         </div>
       )}
+
+      {showEyeDots && leftEyeDot && <EyeDot point={leftEyeDot} color={LEFT_EYE_COLOR} label="left eye" />}
+      {showEyeDots && rightEyeDot && <EyeDot point={rightEyeDot} color={RIGHT_EYE_COLOR} label="right eye" />}
 
       {rawDot && (
         <div

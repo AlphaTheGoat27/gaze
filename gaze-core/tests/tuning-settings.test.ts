@@ -49,7 +49,7 @@ const throwing: GazeTuningStorage = {
 
 describe("tuning defaults", () => {
   it("are exactly the adaptive defaults", () => {
-    expect(DEFAULT_GAZE_TUNING).toEqual({ minCutoff: 0.4, beta: 1.5, dCutoff: 1, blinkHold: true, headCompensation: true });
+    expect(DEFAULT_GAZE_TUNING).toEqual({ minCutoff: 0.4, beta: 1.5, dCutoff: 1, blinkHold: true, headCompensation: true, eyeMode: "auto" });
     expect(DEFAULT_GAZE_TUNING.minCutoff).toBe(DEFAULT_GAZE_CONFIG.minCutoff);
     expect(DEFAULT_GAZE_TUNING.beta).toBe(DEFAULT_GAZE_CONFIG.beta);
     expect(DEFAULT_GAZE_TUNING.dCutoff).toBe(DEFAULT_GAZE_CONFIG.dCutoff);
@@ -126,6 +126,7 @@ describe("sanitizeGazeTuning", () => {
       dCutoff: DEFAULT_GAZE_TUNING.dCutoff,
       blinkHold: DEFAULT_GAZE_TUNING.blinkHold,
       headCompensation: false,
+        eyeMode: DEFAULT_GAZE_TUNING.eyeMode,
     });
   });
 
@@ -154,14 +155,14 @@ describe("sanitizeGazeConfig", () => {
 describe("tuning persistence", () => {
   it("saves under gaze:tuning and loads the same settings back", () => {
     const storage = memoryStorage();
-    const settings = { minCutoff: 0.2, beta: 3, dCutoff: 1.5, blinkHold: false, headCompensation: true };
+    const settings = { minCutoff: 0.2, beta: 3, dCutoff: 1.5, blinkHold: false, headCompensation: true, eyeMode: "left" as const };
     saveGazeTuning(settings, storage);
     expect([...storage.data.keys()]).toEqual([GAZE_TUNING_STORAGE_KEY]);
     expect(JSON.parse(storage.data.get(GAZE_TUNING_STORAGE_KEY) ?? "{}")).toEqual(settings);
     expect(loadGazeTuning(storage)).toEqual(settings);
   });
 
-  it("stores only the five tuning fields, even if more are passed", () => {
+  it("stores only the six tuning fields, even if more are passed", () => {
     const storage = memoryStorage();
     const extra = { ...DEFAULT_GAZE_TUNING, frame: "data:image/png;base64,AAAA" } as unknown as typeof DEFAULT_GAZE_TUNING;
     saveGazeTuning(extra, storage);
@@ -169,6 +170,7 @@ describe("tuning persistence", () => {
       "beta",
       "blinkHold",
       "dCutoff",
+      "eyeMode",
       "headCompensation",
       "minCutoff",
     ]);
@@ -203,5 +205,30 @@ describe("tuning persistence", () => {
 
   it("has no default storage outside a browser (node test environment)", () => {
     expect(defaultTuningStorage()).toBeNull();
+  });
+});
+
+describe("eye mode in tuning settings", () => {
+  it("defaults to auto and keeps a valid saved choice", () => {
+    expect(DEFAULT_GAZE_TUNING.eyeMode).toBe("auto");
+    const storage = memoryStorage();
+    saveGazeTuning({ ...DEFAULT_GAZE_TUNING, eyeMode: "right" }, storage);
+    expect(loadGazeTuning(storage)?.eyeMode).toBe("right");
+  });
+
+  it("falls back to auto for an unknown or missing saved eye mode, and old saves without it still load", () => {
+    expect(sanitizeGazeTuning({ eyeMode: "third-eye" }).eyeMode).toBe("auto");
+    expect(sanitizeGazeTuning({ eyeMode: 3 }).eyeMode).toBe("auto");
+    const old = memoryStorage({ [GAZE_TUNING_STORAGE_KEY]: JSON.stringify({ minCutoff: 0.2, beta: 2, dCutoff: 1, blinkHold: true, headCompensation: false }) });
+    expect(loadGazeTuning(old)).toMatchObject({ minCutoff: 0.2, headCompensation: false, eyeMode: "auto" });
+  });
+
+  it("counts a non-default eye mode as a change from the defaults", () => {
+    expect(isDefaultGazeTuning({ ...DEFAULT_GAZE_TUNING, eyeMode: "both" })).toBe(false);
+  });
+
+  it("sanitizeGazeConfig restores an invalid eyeMode to the default", () => {
+    expect(sanitizeGazeConfig({ ...DEFAULT_GAZE_CONFIG, eyeMode: "nope" as never }).eyeMode).toBe("auto");
+    expect(sanitizeGazeConfig({ ...DEFAULT_GAZE_CONFIG, eyeMode: "left" }).eyeMode).toBe("left");
   });
 });

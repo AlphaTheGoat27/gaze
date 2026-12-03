@@ -1,4 +1,4 @@
-import { DEFAULT_GAZE_CONFIG, type GazeProcessorConfig } from "../types";
+import { DEFAULT_GAZE_CONFIG, type EyeMode, type GazeProcessorConfig } from "../types";
 
 /** Valid ranges of the smoothing values. `sanitizeGazeConfig` clamps into these. */
 export const GAZE_CONFIG_LIMITS = {
@@ -11,6 +11,14 @@ export const GAZE_CONFIG_LIMITS = {
   medianWindow: { min: 1, max: 15 },
   holdConfidence: { min: 0, max: 1 },
 } as const;
+
+/** The valid eye modes, in the order a settings UI lists them. */
+export const EYE_MODES: readonly EyeMode[] = ["auto", "both", "left", "right"];
+
+/** True when `value` is one of the four eye modes. */
+export function isEyeMode(value: unknown): value is EyeMode {
+  return typeof value === "string" && (EYE_MODES as readonly string[]).includes(value);
+}
 
 function clampNumber(value: number, fallback: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return fallback;
@@ -31,5 +39,6 @@ export function sanitizeGazeConfig(config: GazeProcessorConfig): GazeProcessorCo
     dCutoff: clampNumber(config.dCutoff, d.dCutoff, L.dCutoff.min, L.dCutoff.max),
     medianWindow: Math.round(clampNumber(config.medianWindow, d.medianWindow, L.medianWindow.min, L.medianWindow.max)),
     holdConfidence: clampNumber(config.holdConfidence, d.holdConfidence, L.holdConfidence.min, L.holdConfidence.max),
+    eyeMode: isEyeMode(config.eyeMode) ? config.eyeMode : d.eyeMode,
   };
 }

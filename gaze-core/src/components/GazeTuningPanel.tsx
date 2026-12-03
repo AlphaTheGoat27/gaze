@@ -1,5 +1,6 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { useGazeTuning } from "../hooks/useGazeTuning";
+import type { EyeMode } from "../types";
 import type { GazeTuningStorage } from "../tuning/tuning-settings";
 import {
   betaFromCatchUp,
@@ -167,6 +168,45 @@ function ToggleRow({ label, helperText, checked, onChange }: ToggleRowProps) {
   );
 }
 
+/** The eye choices, in plain language. */
+export const EYE_MODE_OPTIONS: ReadonlyArray<{ value: EyeMode; label: string }> = [
+  { value: "auto", label: "Automatic (best eye)" },
+  { value: "both", label: "Both eyes" },
+  { value: "left", label: "Left eye only" },
+  { value: "right", label: "Right eye only" },
+];
+
+interface EyeChoiceProps {
+  value: EyeMode;
+  onChange: (value: EyeMode) => void;
+}
+
+function EyeChoice({ value, onChange }: EyeChoiceProps) {
+  const name = useId();
+  const helpId = `${name}-help`;
+  return (
+    <fieldset aria-describedby={helpId} style={{ border: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.1rem" }}>
+      <legend style={{ fontSize: "0.95rem", padding: 0, marginBottom: "0.25rem" }}>Eye to follow</legend>
+      {EYE_MODE_OPTIONS.map((option) => (
+        <label key={option.value} style={{ display: "flex", alignItems: "center", gap: "0.75rem", minHeight: MIN_TARGET, cursor: "pointer", fontSize: "0.95rem" }}>
+          <input
+            type="radio"
+            name={name}
+            value={option.value}
+            checked={value === option.value}
+            onChange={() => onChange(option.value)}
+            style={{ width: "1.25rem", height: "1.25rem", margin: 0 }}
+          />
+          {option.label}
+        </label>
+      ))}
+      <p id={helpId} style={helper}>
+        If the pointer is hard to control, try following just one eye. Changes apply right away, no need to calibrate again.
+      </p>
+    </fieldset>
+  );
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
@@ -202,6 +242,9 @@ export function GazeTuningPanel({ defaultOpen = false, open: openProp, onOpenCha
         {open ? "CLOSE TUNING" : "TUNING"}
       </button>
       <aside id={panelId} aria-label="Gaze tuning" hidden={!open} style={open ? body : undefined}>
+        <Section title="Eyes">
+          <EyeChoice value={settings.eyeMode} onChange={(eyeMode) => update({ eyeMode })} />
+        </Section>
         <Section title="Pointer feel">
           <SliderRow
             label="Steadiness"

@@ -1,5 +1,5 @@
-import { GAZE_CONFIG_LIMITS } from "../processor/sanitize-config";
-import { DEFAULT_GAZE_CONFIG } from "../types";
+import { GAZE_CONFIG_LIMITS, isEyeMode } from "../processor/sanitize-config";
+import { DEFAULT_GAZE_CONFIG, type EyeMode } from "../types";
 
 /** The settings a user can tune. Only numbers and booleans, never any camera data. */
 export interface GazeTuningSettings {
@@ -13,6 +13,8 @@ export interface GazeTuningSettings {
   blinkHold: boolean;
   /** Correct for natural head movement after calibration. */
   headCompensation: boolean;
+  /** Which eye the pointer follows. "auto" uses the more reliable eye. */
+  eyeMode: EyeMode;
 }
 
 /** The values that work well in testing with a real webcam: the adaptive defaults. */
@@ -22,6 +24,7 @@ export const DEFAULT_GAZE_TUNING: Readonly<GazeTuningSettings> = {
   dCutoff: DEFAULT_GAZE_CONFIG.dCutoff,
   blinkHold: true,
   headCompensation: true,
+  eyeMode: DEFAULT_GAZE_CONFIG.eyeMode,
 };
 
 /** localStorage key. The stored value is a JSON object with exactly the fields of GazeTuningSettings. */
@@ -113,6 +116,7 @@ export function sanitizeGazeTuning(input: unknown): GazeTuningSettings {
     dCutoff: numberOr(o.dCutoff, d.dCutoff, L.dCutoff),
     blinkHold: typeof o.blinkHold === "boolean" ? o.blinkHold : d.blinkHold,
     headCompensation: typeof o.headCompensation === "boolean" ? o.headCompensation : d.headCompensation,
+    eyeMode: isEyeMode(o.eyeMode) ? o.eyeMode : d.eyeMode,
   };
 }
 
@@ -124,7 +128,8 @@ export function isDefaultGazeTuning(settings: GazeTuningSettings): boolean {
     settings.beta === d.beta &&
     settings.dCutoff === d.dCutoff &&
     settings.blinkHold === d.blinkHold &&
-    settings.headCompensation === d.headCompensation
+    settings.headCompensation === d.headCompensation &&
+    settings.eyeMode === d.eyeMode
   );
 }
 

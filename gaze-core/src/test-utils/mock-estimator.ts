@@ -1,6 +1,6 @@
 import { BaseEstimator } from "../estimator/gaze-estimator";
 import type { HeadPose } from "../head/head-pose";
-import type { RawGazePoint } from "../types";
+import type { EyeSample, RawGazePoint } from "../types";
 
 export interface MockGazeScript {
   /** normalized 0 to 1 */
@@ -16,6 +16,10 @@ export interface MockGazeScript {
   pose?: HeadPose;
   /** eye aspect ratio for this step (about 0.3 open, 0.05 closed), to exercise blink hold without a camera */
   eyeOpenness?: number;
+  /** The user's left eye's own estimate for this step, to exercise eye fusion without a camera. */
+  leftEye?: EyeSample;
+  /** The user's right eye's own estimate for this step. */
+  rightEye?: EyeSample;
 }
 
 const active = new Set<MockGazeEstimator>();
@@ -43,6 +47,8 @@ export class MockGazeEstimator extends BaseEstimator {
       timestamp: step.timestamp,
       ...(step.pose ? { pose: step.pose } : {}),
       ...(step.eyeOpenness !== undefined ? { eyeOpenness: step.eyeOpenness } : {}),
+      ...(step.leftEye ? { leftEye: step.leftEye } : {}),
+      ...(step.rightEye ? { rightEye: step.rightEye } : {}),
     };
     this.lastTimestamp = step.timestamp;
     this.emitRaw(point);

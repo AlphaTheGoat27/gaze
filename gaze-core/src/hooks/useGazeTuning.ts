@@ -48,15 +48,15 @@ export function useGazeTuning(options: UseGazeTuningOptions = {}): GazeTuning {
   const { config, blinkHold, headCompensation, configure, setBlinkHold, setHeadCompensation } = controls;
 
   const settings = useMemo<GazeTuningSettings>(
-    () => ({ minCutoff: config.minCutoff, beta: config.beta, dCutoff: config.dCutoff, blinkHold, headCompensation }),
-    [config.minCutoff, config.beta, config.dCutoff, blinkHold, headCompensation],
+    () => ({ minCutoff: config.minCutoff, beta: config.beta, dCutoff: config.dCutoff, blinkHold, headCompensation, eyeMode: config.eyeMode }),
+    [config.minCutoff, config.beta, config.dCutoff, blinkHold, headCompensation, config.eyeMode],
   );
 
   const store = useCallback((): GazeTuningStorage | null => (storage === undefined ? defaultTuningStorage() : storage), [storage]);
 
   const apply = useCallback(
     (next: GazeTuningSettings): void => {
-      configure({ minCutoff: next.minCutoff, beta: next.beta, dCutoff: next.dCutoff });
+      configure({ minCutoff: next.minCutoff, beta: next.beta, dCutoff: next.dCutoff, eyeMode: next.eyeMode });
       setBlinkHold(next.blinkHold);
       setHeadCompensation(next.headCompensation);
     },

@@ -53,6 +53,7 @@ Converts webcam frames into normalized screen-gaze coordinates.
 - Normalize output to `{ x: 0–1, y: 0–1 }` relative to the viewport.
 - Expose a per-frame confidence score `0–1`.
 - Emit raw (pre-smoothing) coordinates to the Gaze Processor.
+- Estimate each eye separately as well (one regression per eye, trained by the same calibration) and attach them to the raw point as optional `leftEye` and `rightEye` (each `{ x, y, openness?, quality? }`, the user's own left and right). The engine's fusion stage (`src/fusion/`) then follows the more reliable eye, so the pointer does not need both eyes to agree. `GazeProcessorConfig.eyeMode` (`auto` | `both` | `left` | `right`, default `auto`) chooses the behaviour and changes live. See `docs/api.md` (Eye selection).
 
 **Public API:**
 ```typescript
@@ -228,6 +229,9 @@ interface GazeState {
   isFixating: boolean;
   dwellProgress: Record<string, number>; // regionId → 0–1
   isTracking: boolean;
+  drivingEye: "left" | "right" | "both" | null;   // which eye the pointer follows (added after webcam testing)
+  eyeConfidence: { left: number; right: number } | null;
+  eyePoints: { left: GazePoint | null; right: GazePoint | null } | null;
 }
 ```
 
