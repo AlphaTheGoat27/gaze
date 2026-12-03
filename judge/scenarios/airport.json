@@ -2,7 +2,7 @@
   "id": "airport",
   "name": "Airport Security",
   "setting": "Airport security checkpoint",
-  "description": "You are observing a busy airport security lane. An unattended red bag has been placed on the conveyor with no owner nearby. The alert light above the X-ray machine is showing red. Can you spot the hazards before the queue moves on?",
+  "description": "You are watching a busy security lane. Scan the checkpoint and spot what needs a security officer's attention before the queue moves on.",
   "timeLimit": 60,
   "difficulty": "easy",
   "backgroundImage": "/scenarios/airport.png",
@@ -12,33 +12,45 @@
       "id": "unattended-red-bag",
       "label": "Unattended red bag",
       "isDanger": true,
-      "region": { "x": 0.28, "y": 0.52, "width": 0.24, "height": 0.26 },
-      "explanation": "A bag left unattended on a security conveyor with no owner present is a serious security threat and must be reported immediately."
+      "region": { "x": 0.33, "y": 0.56, "width": 0.22, "height": 0.19 },
+      "explanation": "This bag sits alone on the conveyor with no owner beside it. Unattended bags at a checkpoint must be reported straight away."
     },
     {
       "id": "red-alert-light",
-      "label": "Red alert signal",
+      "label": "Red alert light on the scanner",
       "isDanger": true,
-      "region": { "x": 0.46, "y": 0.14, "width": 0.06, "height": 0.18 },
-      "explanation": "The red light on the X-ray machine indicates a flagged item or system alert that requires immediate security attention."
+      "region": { "x": 0.48, "y": 0.17, "width": 0.06, "height": 0.14 },
+      "explanation": "The scanner's warning light is red, which means a scan was flagged and the item needs a manual check."
     },
     {
       "id": "security-officer",
       "label": "Security officer",
       "isDanger": false,
-      "region": { "x": 0.00, "y": 0.10, "width": 0.28, "height": 0.90 }
+      "region": { "x": 0.03, "y": 0.0, "width": 0.22, "height": 0.62 }
+    },
+    {
+      "id": "passenger-bag-in-tray",
+      "label": "Passenger bag in a tray",
+      "isDanger": false,
+      "region": { "x": 0.02, "y": 0.65, "width": 0.29, "height": 0.3 }
     },
     {
       "id": "passenger-backpack",
       "label": "Passenger with backpack",
       "isDanger": false,
-      "region": { "x": 0.54, "y": 0.10, "width": 0.22, "height": 0.90 }
+      "region": { "x": 0.65, "y": 0.11, "width": 0.19, "height": 0.55 }
     },
     {
-      "id": "black-tray",
-      "label": "Security tray",
+      "id": "traveller-walking",
+      "label": "Traveller walking away",
       "isDanger": false,
-      "region": { "x": 0.04, "y": 0.60, "width": 0.24, "height": 0.28 }
+      "region": { "x": 0.88, "y": 0.26, "width": 0.12, "height": 0.62 }
+    },
+    {
+      "id": "control-tower",
+      "label": "Control tower outside",
+      "isDanger": false,
+      "region": { "x": 0.34, "y": 0.1, "width": 0.06, "height": 0.16 }
     }
   ]
 }
