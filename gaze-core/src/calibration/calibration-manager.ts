@@ -164,6 +164,7 @@ export class CalibrationManager {
   private readonly minSamples: number;
   private readonly maxExtraMs: number;
   private readonly wait: (ms: number) => Promise<void>;
+  private readonly wakers = new Set<() => void>();
   private readonly now: () => number;
   private readonly train: ((target: GazePoint) => void) | undefined;
   private readonly trainWithoutSamples: boolean;
@@ -278,6 +279,18 @@ export class CalibrationManager {
     this.setState({ ...this.idleState(), status: "running", phase: "starting-camera", message });
   }
 
+  /** Waits `ms`, or less when the run is ended (cancel, abort, camera stopped), so the run settles at once. */
+  private sleep(ms: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        this.wakers.delete(done);
+        resolve();
+      };
+      this.wakers.add(done);
+      void this.wait(ms).then(done, done);
+    });
+  }
+
   /** The user cancelled. The run (if any) rejects and the state becomes "failed" with code "cancelled". */
   cancel(): void {
     this.abort("cancelled");
@@ -294,6 +307,7 @@ export class CalibrationManager {
     this.runId++;
     this.running = null;
     this.setFailed(failure);
+    for (const wake of [...this.wakers]) wake();
   }
 
   /** Apply the fitted correction to a raw point (identity when none). */
@@ -364,7 +378,7 @@ export class CalibrationManager {
         if (polls >= maxModelPolls) {
           this.fail(id, { code: "not-ready", message: "The face tracking model did not finish loading.", hint: "Check your connection, reload the page and try again." });
         }
-        await this.wait(this.pollMs);
+        await this.sleep(this.pollMs);
         if (cancelled()) throw this.cancelledError();
         if (!this.isReady()) this.fail(id, FAILURES["camera-stopped"]);
       }
@@ -375,7 +389,7 @@ export class CalibrationManager {
     const maxPolls = Math.ceil(this.faceTimeoutMs / this.pollMs);
     for (let polls = 0; !faceVisible(); polls++) {
       if (polls >= maxPolls) this.fail(id, FAILURES["no-face"]);
-      await this.wait(this.pollMs);
+      await this.sleep(this.pollMs);
       if (cancelled()) throw this.cancelledError();
       if (!this.isReady()) this.fail(id, FAILURES["camera-stopped"]);
     }
@@ -504,7 +518,7 @@ export class CalibrationManager {
             hint: FAILURES["no-face"].hint,
           });
         }
-        await this.wait(step);
+        await this.sleep(step);
         continue;
       }
       if (paused) {
@@ -518,7 +532,7 @@ export class CalibrationManager {
       if (timedTraining && !this.sampledThisStep && this.currentTarget) this.trainOn(this.currentTarget);
       this.sampledThisStep = false;
       const slice = Math.min(step, remaining);
-      await this.wait(slice);
+      await this.sleep(slice);
       remaining -= slice;
     }
     if (cancelled()) throw this.cancelledError();
