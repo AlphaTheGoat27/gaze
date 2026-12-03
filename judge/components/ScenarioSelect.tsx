@@ -9,28 +9,28 @@ interface ScenarioSelectProps {
 
 export function ScenarioSelect({ scenarios, onSelect }: ScenarioSelectProps) {
   return (
-    <main className="fixed inset-0 z-40 flex animate-[page-fade-in_200ms_ease-out] flex-col items-center justify-center overflow-y-auto bg-background p-6">
-      <h1 className="text-2xl font-light uppercase tracking-widest text-text-primary">Choose a scenario</h1>
-      <ul className="mt-8 flex w-full max-w-4xl flex-col gap-4 sm:flex-row">
-        {scenarios.map((s) => (
-          <li key={s.id} className="flex-1">
-            <button
-              type="button"
-              onClick={() => onSelect(s.id)}
-              className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-surface text-left hover:border-accent focus-visible:border-accent"
-            >
-              <img src={s.backgroundImage} alt="" className="h-40 w-full object-cover" />
-              <span className="p-4">
-                <span className="block text-sm uppercase tracking-widest text-text-primary">{s.name}</span>
-                <span className="mt-1 block text-xs leading-relaxed text-text-secondary">{s.description}</span>
-                <span className="mt-3 block font-mono text-xs text-text-secondary">
-                  {dangersOf(s).length} dangers · {formatTime(s.timeLimit)} · {s.difficulty}
+    <main className="enter-screen fixed inset-0 z-40 overflow-y-auto bg-background px-6 py-16">
+      <div className="mx-auto w-full max-w-5xl">
+        <h1 className="type-display text-5xl">Choose a scenario</h1>
+        <p className="mt-3 text-lg text-text-secondary">You will not be told what to look for. Scan carefully.</p>
+        <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {scenarios.map((s, i) => (
+            <li key={s.id} className="enter-sheet" style={{ animationDelay: `${i * 60}ms` }}>
+              <button type="button" onClick={() => onSelect(s.id)} className="tile flex h-full w-full flex-col">
+                <img src={s.backgroundImage} alt="" className="aspect-[16/10] w-full object-cover" />
+                <span className="flex flex-1 flex-col p-5">
+                  <span className="type-headline text-lg">{s.name}</span>
+                  <span className="text-sm text-text-secondary">{s.setting}</span>
+                  <span className="mt-2 flex-1 text-sm leading-relaxed text-text-secondary">{s.description}</span>
+                  <span className="type-numeric mt-4 text-sm text-text-secondary">
+                    {dangersOf(s).length} dangers · {formatTime(s.timeLimit)} · {s.difficulty}
+                  </span>
                 </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </main>
   );
 }

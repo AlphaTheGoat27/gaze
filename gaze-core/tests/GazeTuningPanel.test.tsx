@@ -47,11 +47,11 @@ function renderPanel(storage: GazeTuningStorage | null, defaultOpen = true) {
 describe("GazeTuningPanel", () => {
   it("starts collapsed and opens from its toggle button", () => {
     renderPanel(memoryStorage(), false);
-    const toggle = screen.getByRole("button", { name: "TUNING" });
+    const toggle = screen.getByRole("button", { name: "Eye tracking settings" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("slider", { name: "Steadiness" })).toBeNull();
     fireEvent.click(toggle);
-    expect(screen.getByRole("button", { name: "CLOSE TUNING" }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "Close settings" }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("slider", { name: "Steadiness" })).toBeTruthy();
   });
 
@@ -177,7 +177,7 @@ describe("GazeTuningPanel", () => {
         <GazeTuningPanel open storage={null} onOpenChange={(o) => seen.push(o)} side="left" />
       </MockGazeProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "CLOSE TUNING" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     expect(seen).toEqual([false]);
     expect(screen.getByRole("slider", { name: "Steadiness" })).toBeTruthy();
   });

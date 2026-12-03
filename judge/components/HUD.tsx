@@ -11,12 +11,12 @@ interface HUDProps {
 export function HUD({ scenarioName, found, total, secondsLeft }: HUDProps) {
   const low = secondsLeft <= 10;
   return (
-    <header className="fixed inset-x-0 top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-surface px-6">
-      <p className="text-xs uppercase tracking-widest text-text-secondary">{scenarioName}</p>
-      <p className="font-mono text-lg text-text-primary" data-testid="found-count" aria-label="Dangers found">
+    <header className="material-thin fixed inset-x-0 top-0 z-20 grid h-14 grid-cols-3 items-center px-6">
+      <p className="type-headline truncate">{scenarioName}</p>
+      <p className="type-numeric text-center text-lg font-medium text-text-primary" data-testid="found-count" aria-label="Dangers found">
         {found} / {total}
       </p>
-      <p role="timer" aria-label="Time left" data-testid="timer" className={`font-mono text-2xl ${low ? "text-warning" : "text-text-primary"}`}>
+      <p role="timer" aria-label="Time left" data-testid="timer" className={`type-numeric text-right text-2xl font-medium ${low ? "text-warning" : "text-text-primary"}`}>
         {formatTime(secondsLeft)}
       </p>
     </header>

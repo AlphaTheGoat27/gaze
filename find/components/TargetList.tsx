@@ -16,17 +16,17 @@ function Check() {
 /** Left panel, 220 px wide. It sits beside the scene and never covers it. */
 export function TargetList({ targets, found }: TargetListProps) {
   return (
-    <aside aria-label="Items to find" className="fixed bottom-0 left-0 top-14 z-20 w-[220px] overflow-y-auto border-r border-border bg-surface p-4">
-      <h2 className="mb-4 text-xs font-light uppercase tracking-widest text-text-secondary">
+    <aside aria-label="Items to find" className="fixed bottom-0 left-0 top-14 z-20 w-[220px] overflow-y-auto bg-surface p-5 shadow-[1px_0_0_rgb(255_255_255/0.06)]">
+      <h2 className="type-label mb-4">
         Find these ({found.length}/{targets.length})
       </h2>
       <ol className="flex flex-col gap-3">
         {targets.map((t, i) => {
           const isFound = found.includes(t.id);
           return (
-            <li key={t.id} className="flex min-h-8 items-center gap-2 text-sm" data-found={isFound}>
-              {isFound ? <Check /> : <span className="w-5 shrink-0 text-center font-mono text-xs text-text-secondary">{i + 1}</span>}
-              <span className={isFound ? "text-text-secondary line-through" : "text-text-primary"}>{t.label}</span>
+            <li key={t.id} className="flex min-h-9 items-center gap-3 text-[0.9375rem]" data-found={isFound}>
+              {isFound ? <Check /> : <span className="type-numeric flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[0.6875rem] text-text-secondary">{i + 1}</span>}
+              <span className={`transition-colors duration-200 ${isFound ? "text-text-secondary line-through decoration-success/60" : "text-text-primary"}`}>{t.label}</span>
               {isFound ? <span className="sr-only">found</span> : null}
             </li>
           );

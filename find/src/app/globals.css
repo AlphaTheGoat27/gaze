@@ -74,3 +74,203 @@ body {
     animation-duration: 1ms !important;
   }
 }
+
+/* ------------------------------------------------------------------
+   GAZE design layer (same in every app; see .kiro/steering/ui-and-design.md)
+   Dark, quiet chrome. Translucent materials only where UI floats over the scene.
+   ------------------------------------------------------------------ */
+:root {
+  color-scheme: dark;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body {
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgb(79 110 247 / 0.45);
+  color: #ffffff;
+}
+
+:focus-visible {
+  outline: 2px solid #4f6ef7;
+  outline-offset: 3px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+
+input[type="range"] {
+  accent-color: #4f6ef7;
+}
+
+@layer components {
+  /* Display type: tight leading and negative tracking that grows with size. */
+  .type-display {
+    @apply font-semibold leading-[1.02] tracking-[-0.035em] text-text-primary;
+    text-wrap: balance;
+  }
+  .type-title {
+    @apply text-2xl font-semibold leading-tight tracking-[-0.02em] text-text-primary;
+    text-wrap: balance;
+  }
+  .type-headline {
+    @apply text-base font-semibold tracking-[-0.01em] text-text-primary;
+  }
+  .type-body {
+    @apply text-base leading-relaxed text-text-primary/85;
+    text-wrap: pretty;
+  }
+  .type-label {
+    @apply text-[0.8125rem] font-medium leading-5 text-text-secondary;
+  }
+  .type-numeric {
+    @apply font-mono tabular-nums tracking-[-0.02em];
+  }
+
+  /* Buttons: feedback on press, not on release. */
+  .btn {
+    @apply inline-flex min-h-12 select-none items-center justify-center gap-2 rounded-full px-7 text-[0.9375rem] font-medium tracking-[-0.01em];
+    transition:
+      transform 120ms var(--ease-out),
+      background-color 160ms var(--ease-out),
+      box-shadow 160ms var(--ease-out),
+      opacity 160ms var(--ease-out);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn:disabled {
+    @apply cursor-not-allowed opacity-40;
+  }
+  .btn-primary {
+    @apply bg-accent text-white;
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.18) inset,
+      0 10px 28px -12px rgb(79 110 247 / 0.75);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: #6680ff;
+  }
+  .btn-secondary {
+    @apply bg-white/[0.06] text-text-primary ring-1 ring-inset ring-white/10;
+  }
+  .btn-secondary:hover:not(:disabled) {
+    @apply bg-white/10;
+  }
+  .btn-quiet {
+    @apply min-h-12 rounded-full px-4 text-[0.9375rem] font-medium text-text-secondary;
+    transition: color 160ms var(--ease-out);
+  }
+  .btn-quiet:hover {
+    @apply text-text-primary;
+  }
+
+  /* Materials. Thick for sheets, thin for floating chips over the scene. */
+  .material {
+    background: rgb(15 15 26 / 0.74);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
+    backdrop-filter: blur(28px) saturate(160%);
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.07) inset,
+      0 1px 0 rgb(255 255 255 / 0.06) inset,
+      0 32px 80px -32px rgb(0 0 0 / 0.8);
+  }
+  .material-thin {
+    background: rgb(15 15 26 / 0.55);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.06) inset,
+      0 12px 32px -16px rgb(0 0 0 / 0.7);
+  }
+  .surface-raised {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0.015));
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07) inset;
+  }
+
+  /* Selectable tile (route, scene, scenario). */
+  .tile {
+    @apply surface-raised relative overflow-hidden rounded-2xl text-left;
+    transition:
+      transform 160ms var(--ease-out),
+      box-shadow 200ms var(--ease-out);
+  }
+  .tile:hover {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.14) inset,
+      0 20px 48px -24px rgb(0 0 0 / 0.9);
+  }
+  .tile:active {
+    transform: scale(0.985);
+  }
+  .tile[data-selected="true"] {
+    box-shadow:
+      0 0 0 2px #4f6ef7 inset,
+      0 20px 48px -24px rgb(79 110 247 / 0.5);
+  }
+
+  /* One entrance for sheets and screens: rise, sharpen, settle. */
+  .enter-sheet {
+    animation: sheet-in 460ms var(--ease-out) both;
+  }
+  .enter-screen {
+    animation: screen-in 360ms var(--ease-out) both;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter-sheet,
+  .enter-screen {
+    animation: screen-in 200ms ease both;
+  }
+  .btn:active:not(:disabled),
+  .tile:active {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .material,
+  .material-thin {
+    background: #0f0f1a;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .material,
+  .material-thin,
+  .surface-raised {
+    background: #0f0f1a;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5) inset;
+  }
+}

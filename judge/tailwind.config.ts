@@ -16,8 +16,8 @@ const config: Config = {
         warning: "#f7c94f",
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"],
-        mono: ["var(--font-mono)", "JetBrains Mono", "ui-monospace", "monospace"],
+        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "SF Pro Text", "Segoe UI Variable", "Segoe UI", "system-ui", "sans-serif"],
+        mono: ["JetBrains Mono", "SF Mono", "ui-monospace", "Cascadia Mono", "Consolas", "monospace"],
       },
     },
   },

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { GAZE_UI_CSS } from "./ui-styles";
 
 export interface NoticeBannerProps {
   /** What happened, in plain language. */
@@ -15,49 +15,32 @@ export interface NoticeBannerProps {
   tone?: "error" | "warning" | "info";
 }
 
-const TONE_COLOR = { error: "#f74f4f", warning: "#f7c94f", info: "#4f6ef7" } as const;
-
-const button: CSSProperties = {
-  background: "#4f6ef7",
-  color: "#f0f0ff",
-  border: "none",
-  borderRadius: 8,
-  padding: "0.6rem 1.25rem",
-  fontSize: "1rem",
-  cursor: "pointer",
-  margin: "0.25rem 0.5rem 0",
-};
+const TONE_COLOR = { error: "#ff7a7a", warning: "#f7c94f", info: "#8ea2ff" } as const;
+const TONE_WASH = { error: "rgba(247,79,79,.10)", warning: "rgba(247,201,79,.10)", info: "rgba(79,110,247,.12)" } as const;
 
 /** A small message box with a suggested fix and a retry button. Used by the calibration overlay; apps can reuse it. */
 export function NoticeBanner({ message, hint, actionLabel, onAction, secondaryLabel, onSecondary, tone = "error" }: NoticeBannerProps) {
   const color = TONE_COLOR[tone];
+  const hasActions = Boolean((actionLabel && onAction) || (secondaryLabel && onSecondary));
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
       data-testid="notice-banner"
-      style={{
-        border: `1px solid ${color}`,
-        borderRadius: 10,
-        padding: "0.9rem 1.1rem",
-        background: "rgba(15,15,26,0.95)",
-        color: "#f0f0ff",
-        fontFamily: "Inter, system-ui, sans-serif",
-        textAlign: "center",
-        maxWidth: "32rem",
-        margin: "0 auto",
-      }}
+      className="gz-root gz-material gz-enter"
+      style={{ borderRadius: 20, padding: "1rem 1.25rem", background: `linear-gradient(${TONE_WASH[tone]}, ${TONE_WASH[tone]}), rgba(15,15,26,.86)`, textAlign: "left", maxWidth: "32rem", margin: "0 auto" }}
     >
-      <p style={{ margin: 0, color, fontSize: "1.05rem" }}>{message}</p>
-      {hint && <p style={{ margin: "0.5rem 0 0", color: "#c0c0d8", fontSize: "0.95rem" }}>{hint}</p>}
-      {((actionLabel && onAction) || (secondaryLabel && onSecondary)) && (
-        <div style={{ marginTop: "0.75rem" }}>
+      <style>{GAZE_UI_CSS}</style>
+      <p style={{ margin: 0, color, fontSize: "1rem", fontWeight: 600, letterSpacing: "-0.01em" }}>{message}</p>
+      {hint && <p style={{ margin: "0.375rem 0 0", color: "#c4c4dc", fontSize: "0.9375rem", lineHeight: 1.5 }}>{hint}</p>}
+      {hasActions && (
+        <div style={{ marginTop: "0.875rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           {actionLabel && onAction && (
-            <button type="button" style={button} onClick={onAction}>
+            <button type="button" className="gz-btn gz-btn-primary" onClick={onAction}>
               {actionLabel}
             </button>
           )}
           {secondaryLabel && onSecondary && (
-            <button type="button" style={{ ...button, background: "#1e1e30" }} onClick={onSecondary}>
+            <button type="button" className="gz-btn gz-btn-secondary" onClick={onSecondary}>
               {secondaryLabel}
             </button>
           )}

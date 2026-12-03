@@ -1,4 +1,5 @@
 import type { JudgeObject } from "../src/app/types";
+import { WarningIcon } from "./WarningIcon";
 
 interface DangerLogProps {
   dangers: JudgeObject[];
@@ -8,12 +9,13 @@ interface DangerLogProps {
 export function DangerLog({ dangers }: DangerLogProps) {
   if (dangers.length === 0) return null;
   return (
-    <aside aria-label="Identified dangers" className="fixed bottom-6 left-6 z-20 w-64 rounded-xl border border-border bg-surface/90 p-4 backdrop-blur">
-      <h2 className="mb-2 text-xs font-light uppercase tracking-widest text-text-secondary">Identified dangers</h2>
+    <aside aria-label="Identified dangers" className="material-thin fixed bottom-6 left-6 z-20 w-72 rounded-2xl p-4">
+      <h2 className="type-label mb-2">Identified dangers</h2>
       <ol className="flex flex-col gap-2">
         {dangers.map((d) => (
-          <li key={d.id} className="animate-[page-fade-in_200ms_ease-out] text-sm text-text-primary" data-testid="danger-log-item">
-            <span className="text-danger">⚠</span> {d.label}
+          <li key={d.id} className="enter-sheet flex items-start gap-2 text-sm text-text-primary" data-testid="danger-log-item">
+            <WarningIcon className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+            <span>{d.label}</span>
           </li>
         ))}
       </ol>

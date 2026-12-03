@@ -1,5 +1,6 @@
 import { regionToViewport, type Rect } from "../game/regions";
 import type { JudgeScenario } from "../src/app/types";
+import { WarningIcon } from "./WarningIcon";
 
 interface SceneCanvasProps {
   scenario: JudgeScenario;
@@ -13,7 +14,7 @@ interface SceneCanvasProps {
 
 /**
  * The scenario PNG with one invisible overlay per object. Nothing is outlined during play, so the
- * player has to scan. A detected danger gets a green wash and a "⚠ label" tag.
+ * player has to scan. A detected danger gets a green wash and a "warning label" tag.
  */
 export function SceneCanvas({ scenario, rect, detected, flashId, flashSeq }: SceneCanvasProps) {
   return (
@@ -40,8 +41,9 @@ export function SceneCanvas({ scenario, rect, detected, flashId, flashSeq }: Sce
           >
             {flash ? <div key={flashSeq} className="absolute inset-0 rounded-lg bg-success/50 animate-[detect-flash_300ms_ease-out_forwards]" /> : null}
             {isDetected ? (
-              <span className="absolute left-1 top-1 rounded-md bg-surface/90 px-2 py-1 text-xs text-text-primary" data-testid={`label-${o.id}`}>
-                ⚠ {o.label}
+              <span className="material-thin enter-sheet absolute left-2 top-2 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-text-primary" data-testid={`label-${o.id}`}>
+                <WarningIcon className="h-3.5 w-3.5 text-danger" />
+                {o.label}
               </span>
             ) : null}
           </div>

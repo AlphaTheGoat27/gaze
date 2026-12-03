@@ -45,16 +45,17 @@ export function StartScreen({ onReady }: StartScreenProps) {
   const shown = notice ?? (cameraError && !dismissedCameraError ? { message: cameraError.message, hint: cameraError.hint } : null);
 
   return (
-    <main className="fixed inset-0 z-40 flex animate-[page-fade-in_200ms_ease-out] items-center justify-center overflow-y-auto bg-background p-6">
-      <div className="w-full max-w-xl text-center">
-        <h1 className="text-5xl font-light uppercase tracking-widest text-text-primary">Judge</h1>
-        <p className="mt-2 text-sm uppercase tracking-widest text-text-secondary">Spot the danger.</p>
+    <main className="enter-screen fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-background p-6">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_40rem_at_50%_-10%,rgb(79_110_247/0.16),transparent_70%)]" />
+      <div className="enter-sheet relative w-full max-w-[34rem]">
+        <h1 className="type-display text-7xl">Judge</h1>
+        <p className="mt-3 text-2xl font-medium tracking-[-0.02em] text-text-secondary">Spot the danger.</p>
 
-        <p className="mt-8 text-base leading-relaxed text-text-primary">
-          Scan a busy scene for hazards. When you look at a danger, a ring fills; hold your gaze for a moment to confirm it.
-          Nothing tells you what to look for. Your webcam follows your gaze. Video stays in this browser tab and is never uploaded.
+        <p className="type-body mt-8">
+          Scan a busy scene for hazards. Look at a danger and hold your gaze while the ring fills to confirm it. Nothing tells you
+          what to look for. Your webcam follows your gaze; the video stays in this tab and is never uploaded.
         </p>
-        <p className="mt-4 text-xs leading-relaxed text-text-secondary" data-testid="disclaimer">
+        <p className="mt-4 text-sm leading-relaxed text-text-secondary" data-testid="disclaimer">
           JUDGE is an educational simulation with predefined labels. It is not a real threat-detection system.
         </p>
 
@@ -74,25 +75,15 @@ export function StartScreen({ onReady }: StartScreenProps) {
           </div>
         ) : null}
 
-        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => void begin("webcam")}
-            disabled={busy}
-            className="min-h-12 rounded-xl bg-accent px-8 text-sm uppercase tracking-widest text-text-primary disabled:opacity-50"
-          >
-            {busy ? "Starting..." : "Calibrate and play"}
+        <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+          <button type="button" onClick={() => void begin("webcam")} disabled={busy} className="btn btn-primary sm:flex-1">
+            {busy ? "Starting…" : "Calibrate and play"}
           </button>
-          <button
-            type="button"
-            onClick={() => void begin("mouse")}
-            disabled={busy}
-            className="min-h-12 rounded-xl border border-border px-8 text-sm uppercase tracking-widest text-text-primary disabled:opacity-50"
-          >
-            Use mouse instead
+          <button type="button" onClick={() => void begin("mouse")} disabled={busy} className="btn btn-secondary sm:flex-1">
+            Use the mouse
           </button>
         </div>
-        <p className="mt-4 text-xs text-text-secondary">No webcam? Hover the mouse over a danger and hold it there to confirm.</p>
+        <p className="mt-4 text-sm text-text-secondary">No webcam? Rest the mouse on a danger to confirm it.</p>
       </div>
       <GazeTuningPanel side="left" />
     </main>

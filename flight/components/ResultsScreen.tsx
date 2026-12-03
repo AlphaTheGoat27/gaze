@@ -9,46 +9,39 @@ interface ResultsScreenProps {
 
 export function ResultsScreen({ result, routeName, onReplay, onChangeLocation }: ResultsScreenProps) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-      <section
-        aria-labelledby="results-title"
-        className="w-full max-w-md animate-[results-slide-up_300ms_ease-out] rounded-2xl border border-border bg-surface p-8 text-center"
-      >
-        <h2 id="results-title" className="text-sm font-light uppercase tracking-widest text-text-secondary">
-          {result.completed ? "Route complete" : "Flight ended"} · {routeName}
+    <div className="enter-screen fixed inset-0 z-40 flex items-center justify-center bg-background/55 p-6">
+      <section aria-labelledby="results-title" className="material enter-sheet w-full max-w-md rounded-[28px] p-8 text-center">
+        <h2 id="results-title" className="type-title">
+          {result.completed ? "Route complete" : "Flight ended"}
         </h2>
-        <p className="mt-6 font-mono text-6xl text-text-primary" data-testid="results-score">
+        <p className="mt-1 text-sm text-text-secondary">{routeName}</p>
+
+        <p className="type-numeric mt-8 text-7xl font-semibold text-text-primary" data-testid="results-score">
           {result.score}
         </p>
-        <p className="text-xs uppercase tracking-widest text-text-secondary">Final score</p>
-        <dl className="mt-6 grid grid-cols-2 gap-4 font-mono text-text-primary">
+        <p className="type-label mt-1">points</p>
+
+        <dl className="surface-raised mt-8 grid grid-cols-2 divide-x divide-white/[0.07] rounded-2xl py-4">
           <div>
-            <dt className="text-xs uppercase tracking-widest text-text-secondary">Checkpoints</dt>
-            <dd className="text-xl" data-testid="results-checkpoints">
+            <dt className="type-label">Checkpoints</dt>
+            <dd className="type-numeric mt-1 text-2xl text-text-primary" data-testid="results-checkpoints">
               {result.collected} / {result.total}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-widest text-text-secondary">Flight time</dt>
-            <dd className="text-xl" data-testid="results-time">
+            <dt className="type-label">Flight time</dt>
+            <dd className="type-numeric mt-1 text-2xl text-text-primary" data-testid="results-time">
               {formatDuration(result.elapsedSeconds)}
             </dd>
           </div>
         </dl>
         {result.timeBonus > 0 ? <p className="mt-4 text-sm text-success">Includes a time bonus of {result.timeBonus}.</p> : null}
-        <div className="mt-8 flex justify-center gap-3">
-          <button
-            type="button"
-            onClick={onReplay}
-            className="min-h-12 min-w-32 rounded-xl bg-accent px-6 text-sm uppercase tracking-widest text-text-primary"
-          >
-            Replay
+
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <button type="button" onClick={onReplay} className="btn btn-primary sm:flex-1">
+            Fly again
           </button>
-          <button
-            type="button"
-            onClick={onChangeLocation}
-            className="min-h-12 min-w-32 rounded-xl border border-border px-6 text-sm uppercase tracking-widest text-text-primary"
-          >
+          <button type="button" onClick={onChangeLocation} className="btn btn-secondary sm:flex-1">
             Change location
           </button>
         </div>

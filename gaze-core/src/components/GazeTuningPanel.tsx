@@ -11,6 +11,7 @@ import {
   movementDetectionFromDCutoff,
   steadinessFromMinCutoff,
 } from "../tuning/tuning-settings";
+import { GAZE_FONT, GAZE_UI_CSS } from "./ui-styles";
 
 export interface GazeTuningPanelProps {
   /** Start expanded. Default false. Ignored when `open` is given. */
@@ -36,7 +37,7 @@ const C = {
 } as const;
 
 /** Keyboard focus ring and slider accent. Inline styles cannot express :focus-visible. */
-const STYLES = `.gaze-tuning :focus-visible{outline:2px solid ${C.accent};outline-offset:2px}.gaze-tuning input[type=range]{accent-color:${C.accent}}`;
+const STYLES = `${GAZE_UI_CSS}.gaze-tuning :focus-visible{outline:2px solid ${C.accent};outline-offset:2px}.gaze-tuning input[type=range],.gaze-tuning input[type=checkbox],.gaze-tuning input[type=radio]{accent-color:${C.accent}}.gaze-tuning summary::-webkit-details-marker{display:none}`;
 
 const MIN_TARGET = "3rem";
 
@@ -49,7 +50,7 @@ const root = (side: "left" | "right"): CSSProperties => ({
   display: "flex",
   flexDirection: side === "right" ? "row-reverse" : "row",
   alignItems: "flex-start",
-  fontFamily: "Inter, system-ui, sans-serif",
+  fontFamily: GAZE_FONT,
   color: C.text,
   pointerEvents: "none",
 });
@@ -60,14 +61,15 @@ const toggle = (side: "left" | "right"): CSSProperties => ({
   minWidth: MIN_TARGET,
   minHeight: MIN_TARGET,
   padding: "0 1rem",
-  background: C.surface,
+  marginLeft: side === "left" ? "1rem" : 0,
+  marginRight: side === "right" ? "1rem" : 0,
   color: C.text,
-  border: `1px solid ${C.border}`,
-  [side === "right" ? "borderRight" : "borderLeft"]: "none",
-  borderRadius: side === "right" ? "0.75rem 0 0 0.75rem" : "0 0.75rem 0.75rem 0",
+  border: "none",
+  borderRadius: 999,
   cursor: "pointer",
-  letterSpacing: "0.15em",
-  fontSize: "0.8rem",
+  fontSize: "0.875rem",
+  fontWeight: 500,
+  letterSpacing: "-0.01em",
 });
 
 const body: CSSProperties = {
@@ -75,18 +77,17 @@ const body: CSSProperties = {
   boxSizing: "border-box",
   width: "20rem",
   maxWidth: "calc(100vw - 4rem)",
-  height: "100%",
+  height: "calc(100% - 2rem)",
+  margin: "1rem",
+  borderRadius: 24,
   overflowY: "auto",
-  background: C.surface,
-  borderLeft: `1px solid ${C.border}`,
-  borderRight: `1px solid ${C.border}`,
-  padding: "1.25rem",
+  padding: "1.5rem",
   display: "flex",
   flexDirection: "column",
   gap: "1.25rem",
 };
 
-const helper: CSSProperties = { margin: 0, color: C.muted, fontSize: "0.8rem", lineHeight: 1.5 };
+const helper: CSSProperties = { margin: 0, color: "#9a9ab8", fontSize: "0.8125rem", lineHeight: 1.5 };
 const technical: CSSProperties = { color: C.muted, fontSize: "0.7rem", fontFamily: "'JetBrains Mono', ui-monospace, monospace" };
 
 interface SliderRowProps {
@@ -210,7 +211,7 @@ function EyeChoice({ value, onChange }: EyeChoiceProps) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-      <h3 style={{ margin: 0, fontWeight: 300, fontSize: "0.75rem", letterSpacing: "0.2em", color: C.muted, textTransform: "uppercase" }}>{title}</h3>
+      <h3 style={{ margin: 0, fontWeight: 600, fontSize: "0.8125rem", letterSpacing: "-0.005em", color: "#9a9ab8" }}>{title}</h3>
       {children}
     </section>
   );
@@ -238,10 +239,10 @@ export function GazeTuningPanel({ defaultOpen = false, open: openProp, onOpenCha
   return (
     <div className="gaze-tuning" style={root(side)}>
       <style>{STYLES}</style>
-      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)} style={toggle(side)}>
-        {open ? "CLOSE TUNING" : "TUNING"}
+      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)} className="gz-btn gz-material" style={toggle(side)}>
+        {open ? "Close settings" : "Eye tracking settings"}
       </button>
-      <aside id={panelId} aria-label="Gaze tuning" hidden={!open} style={open ? body : undefined}>
+      <aside id={panelId} aria-label="Gaze tuning" hidden={!open} className={open ? "gz-material gz-enter" : undefined} style={open ? body : undefined}>
         <Section title="Eyes">
           <EyeChoice value={settings.eyeMode} onChange={(eyeMode) => update({ eyeMode })} />
         </Section>
@@ -316,21 +317,7 @@ export function GazeTuningPanel({ defaultOpen = false, open: openProp, onOpenCha
             />
           </div>
         </details>
-        <button
-          type="button"
-          onClick={reset}
-          disabled={isDefault}
-          style={{
-            minHeight: MIN_TARGET,
-            background: C.accent,
-            color: C.text,
-            border: "none",
-            borderRadius: 8,
-            fontSize: "0.9rem",
-            cursor: isDefault ? "default" : "pointer",
-            opacity: isDefault ? 0.5 : 1,
-          }}
-        >
+        <button type="button" onClick={reset} disabled={isDefault} className="gz-btn gz-btn-secondary" style={{ opacity: isDefault ? 0.45 : 1, cursor: isDefault ? "default" : "pointer" }}>
           Reset to defaults
         </button>
       </aside>

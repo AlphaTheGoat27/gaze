@@ -45,14 +45,15 @@ export function StartScreen({ onReady }: StartScreenProps) {
   const shown = notice ?? (cameraError && !dismissedCameraError ? { message: cameraError.message, hint: cameraError.hint } : null);
 
   return (
-    <main className="fixed inset-0 z-40 flex animate-[page-fade-in_200ms_ease-out] items-center justify-center overflow-y-auto bg-background p-6">
-      <div className="w-full max-w-xl text-center">
-        <h1 className="text-5xl font-light uppercase tracking-widest text-text-primary">Find</h1>
-        <p className="mt-2 text-sm uppercase tracking-widest text-text-secondary">Discover what is hidden.</p>
+    <main className="enter-screen fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-background p-6">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_40rem_at_50%_-10%,rgb(79_110_247/0.16),transparent_70%)]" />
+      <div className="enter-sheet relative w-full max-w-[34rem]">
+        <h1 className="type-display text-7xl">Find</h1>
+        <p className="mt-3 text-2xl font-medium tracking-[-0.02em] text-text-secondary">Discover what is hidden.</p>
 
-        <p className="mt-8 text-base leading-relaxed text-text-primary">
-          Search a busy scene for the objects on your list. Look at an object for a moment to pick it. Your webcam follows your
-          gaze. Video stays in this browser tab and is never uploaded.
+        <p className="type-body mt-8">
+          Search a busy scene for the objects on your list. Look at one for a moment to pick it. Your webcam follows your gaze;
+          the video stays in this tab and is never uploaded.
         </p>
 
         {shown ? (
@@ -71,25 +72,15 @@ export function StartScreen({ onReady }: StartScreenProps) {
           </div>
         ) : null}
 
-        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => void begin("webcam")}
-            disabled={busy}
-            className="min-h-12 rounded-xl bg-accent px-8 text-sm uppercase tracking-widest text-text-primary disabled:opacity-50"
-          >
-            {busy ? "Starting..." : "Calibrate and play"}
+        <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+          <button type="button" onClick={() => void begin("webcam")} disabled={busy} className="btn btn-primary sm:flex-1">
+            {busy ? "Starting…" : "Calibrate and play"}
           </button>
-          <button
-            type="button"
-            onClick={() => void begin("mouse")}
-            disabled={busy}
-            className="min-h-12 rounded-xl border border-border px-8 text-sm uppercase tracking-widest text-text-primary disabled:opacity-50"
-          >
-            Use mouse instead
+          <button type="button" onClick={() => void begin("mouse")} disabled={busy} className="btn btn-secondary sm:flex-1">
+            Use the mouse
           </button>
         </div>
-        <p className="mt-4 text-xs text-text-secondary">No webcam? Hover the mouse over an object to pick it.</p>
+        <p className="mt-4 text-sm text-text-secondary">No webcam? Rest the mouse on an object to pick it.</p>
       </div>
       <GazeTuningPanel side="left" />
     </main>

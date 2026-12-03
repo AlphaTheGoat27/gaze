@@ -66,14 +66,14 @@ export function StartScreen({
   const shown = notice ?? (cameraError && !dismissedCameraError ? { message: cameraError.message, hint: cameraError.hint } : null);
 
   return (
-    <main className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-background/70 p-6 backdrop-blur-sm">
-      <div className="w-full max-w-xl text-center">
-        <h1 className="text-5xl font-light uppercase tracking-widest text-text-primary">Flight</h1>
-        <p className="mt-2 text-sm uppercase tracking-widest text-text-secondary">Explore the real world.</p>
+    <main className="enter-screen fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-gradient-to-b from-background/40 via-background/60 to-background/90 p-6">
+      <div className="material enter-sheet w-full max-w-[34rem] rounded-[28px] p-8 sm:p-10">
+        <h1 className="type-display text-6xl">Flight</h1>
+        <p className="mt-3 text-xl font-medium tracking-[-0.015em] text-text-secondary">Explore the real world.</p>
 
-        <p className="mt-8 text-base leading-relaxed text-text-primary">
-          Fly a paper airplane with your eyes. Look left or right to turn, up to climb and down to descend. Your webcam is used to
-          follow your gaze. Video stays in this browser tab and is never uploaded.
+        <p className="type-body mt-6">
+          Fly a paper airplane with your eyes. Look left or right to turn, up to climb, down to descend. Your webcam follows your
+          gaze; the video stays in this tab and is never uploaded.
         </p>
 
         {shown ? (
@@ -93,15 +93,10 @@ export function StartScreen({
         ) : null}
 
         <fieldset className="mt-8">
-          <legend className="mb-3 text-xs uppercase tracking-widest text-text-secondary">Route</legend>
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <legend className="type-label mb-3">Where do you want to fly?</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
             {routes.map((route) => (
-              <label
-                key={route.id}
-                className={`flex min-h-12 flex-1 cursor-pointer flex-col rounded-xl border p-4 text-left ${
-                  route.id === selectedRouteId ? "border-accent bg-surface" : "border-border bg-background/60"
-                }`}
-              >
+              <label key={route.id} data-selected={route.id === selectedRouteId} className="tile flex min-h-12 cursor-pointer flex-col p-4">
                 <input
                   type="radio"
                   name="route"
@@ -110,8 +105,8 @@ export function StartScreen({
                   onChange={() => onSelectRoute(route.id)}
                   className="sr-only"
                 />
-                <span className="text-sm uppercase tracking-widest text-text-primary">{route.name}</span>
-                <span className="mt-1 text-xs text-text-secondary">{route.description}</span>
+                <span className="type-headline">{route.name}</span>
+                <span className="mt-1 text-sm leading-snug text-text-secondary">{route.description}</span>
               </label>
             ))}
           </div>
@@ -119,30 +114,20 @@ export function StartScreen({
 
         <TurnSensitivitySlider value={turnSensitivity} onChange={onTurnSensitivityChange} />
 
-        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => void begin("webcam")}
-            disabled={busy || !globeReady}
-            className="min-h-12 rounded-xl bg-accent px-8 text-sm uppercase tracking-widest text-text-primary disabled:opacity-50"
-          >
-            {busy ? "Starting..." : globeReady ? "Calibrate and fly" : "Loading globe..."}
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <button type="button" onClick={() => void begin("webcam")} disabled={busy || !globeReady} className="btn btn-primary sm:flex-1">
+            {busy ? "Starting…" : globeReady ? "Calibrate and fly" : "Loading the globe…"}
           </button>
-          <button
-            type="button"
-            onClick={() => void begin("mouse")}
-            disabled={busy || !globeReady}
-            className="min-h-12 rounded-xl border border-border px-8 text-sm uppercase tracking-widest text-text-primary disabled:opacity-50"
-          >
-            Use mouse instead
+          <button type="button" onClick={() => void begin("mouse")} disabled={busy || !globeReady} className="btn btn-secondary sm:flex-1">
+            Use the mouse
           </button>
         </div>
-        <p className="mt-4 text-xs text-text-secondary">No webcam? Use the mouse, or steer with the arrow keys or W A S D.</p>
+        <p className="mt-4 text-sm text-text-secondary">No webcam? Steer with the mouse, the arrow keys or W A S D.</p>
 
         {tokenMissing ? (
-          <p role="note" className="mt-6 text-xs text-warning">
-            No Cesium token found. Showing a basic globe without terrain. Set NEXT_PUBLIC_CESIUM_ION_TOKEN in flight/.env.local for
-            satellite imagery and 3D mountains.
+          <p role="note" className="mt-6 rounded-2xl bg-warning/10 px-4 py-3 text-sm leading-relaxed text-warning">
+            No Cesium token found, so the globe has no terrain. Set NEXT_PUBLIC_CESIUM_ION_TOKEN in flight/.env.local for satellite
+            imagery and 3D mountains.
           </p>
         ) : null}
       </div>

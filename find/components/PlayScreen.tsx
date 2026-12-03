@@ -55,23 +55,23 @@ export function PlayScreen({ scene, timeLimit, onFinish, onExposeState }: PlaySc
         <SceneCanvas scene={scene} rect={layout.rect} found={state.found} activeRegionId={activeRegionId} feedback={state.feedback} />
       ) : null}
 
-      <header className="fixed inset-x-0 top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-surface px-6">
-        <p className="text-xs uppercase tracking-widest text-text-secondary">{scene.name}</p>
+      <header className="material-thin fixed inset-x-0 top-0 z-20 flex h-14 items-center justify-between px-6">
+        <p className="type-headline">{scene.name}</p>
         <Timer seconds={state.timeRemaining} />
-        <p className="font-mono text-lg text-text-primary" data-testid="score">
+        <p className="type-numeric text-lg font-medium text-text-primary" data-testid="score" aria-label="Score">
           {state.score}
         </p>
       </header>
       <TargetList targets={targets} found={state.found} />
 
       {playing && !gaze ? (
-        <p role="status" className="pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit rounded-full bg-surface/80 px-5 py-2 text-xs uppercase tracking-widest text-warning backdrop-blur">
+        <p role="status" className="material-thin enter-sheet pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit rounded-full px-5 py-2.5 text-sm font-medium text-warning">
           Tracking lost. Your progress is paused.
         </p>
       ) : null}
 
       {state.status === "expired" ? (
-        <p role="alert" className="fixed inset-0 z-30 flex items-center justify-center bg-background/60 text-3xl font-light uppercase tracking-widest text-text-primary">
+        <p role="alert" className="type-display enter-screen fixed inset-0 z-30 flex items-center justify-center bg-background/60 text-6xl">
           Time is up
         </p>
       ) : null}

@@ -70,13 +70,13 @@ export function PlayScreen({ scenario, timeLimit, onFinish, onExposeState }: Pla
       <ExplanationPanel danger={explained} />
 
       {playing && !gaze ? (
-        <p role="status" className="pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit rounded-full bg-surface/80 px-5 py-2 text-xs uppercase tracking-widest text-warning backdrop-blur">
+        <p role="status" className="material-thin enter-sheet pointer-events-none fixed inset-x-0 top-20 z-20 mx-auto w-fit rounded-full px-5 py-2.5 text-sm font-medium text-warning">
           Tracking lost. Look back at the screen.
         </p>
       ) : null}
 
       {state.status === "expired" ? (
-        <p role="alert" className="fixed inset-0 z-30 flex items-center justify-center bg-background/60 text-3xl font-light uppercase tracking-widest text-text-primary">
+        <p role="alert" className="type-display enter-screen fixed inset-0 z-30 flex items-center justify-center bg-background/60 text-6xl">
           Time is up
         </p>
       ) : null}

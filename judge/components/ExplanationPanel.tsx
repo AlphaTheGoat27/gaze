@@ -1,4 +1,5 @@
 import type { JudgeObject } from "../src/app/types";
+import { WarningIcon } from "./WarningIcon";
 
 interface ExplanationPanelProps {
   danger: JudgeObject | null;
@@ -8,13 +9,12 @@ interface ExplanationPanelProps {
 export function ExplanationPanel({ danger }: ExplanationPanelProps) {
   if (!danger) return null;
   return (
-    <div
-      role="status"
-      data-testid="explanation"
-      className="pointer-events-none fixed inset-x-0 bottom-6 z-20 mx-auto w-full max-w-xl animate-[page-fade-in_200ms_ease-out] rounded-xl border border-success/40 bg-surface/95 px-6 py-4 text-center backdrop-blur"
-    >
-      <p className="text-xs uppercase tracking-widest text-success">Danger: {danger.label}</p>
-      <p className="mt-1 text-sm leading-relaxed text-text-primary">{danger.explanation}</p>
+    <div role="status" data-testid="explanation" className="material enter-sheet pointer-events-none fixed inset-x-0 bottom-6 z-20 mx-auto w-[min(36rem,calc(100%-24rem))] rounded-2xl px-6 py-4">
+      <p className="flex items-center gap-2 text-sm font-semibold text-success">
+        <WarningIcon className="h-4 w-4" />
+        {danger.label}
+      </p>
+      <p className="mt-1 text-[0.9375rem] leading-relaxed text-text-primary/90">{danger.explanation}</p>
     </div>
   );
 }

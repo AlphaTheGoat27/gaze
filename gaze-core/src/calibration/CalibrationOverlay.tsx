@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { NoticeBanner } from "../components/NoticeBanner";
+import { GAZE_UI_CSS } from "../components/ui-styles";
 import type { CalibrationUiState } from "./calibration-manager";
 
 export interface CalibrationOverlayProps {
@@ -12,7 +13,7 @@ export interface CalibrationOverlayProps {
   headMovementHint?: boolean;
 }
 
-const QUALITY_COLOR = { poor: "#f74f4f", acceptable: "#f7c94f", good: "#4ff79a" } as const;
+const QUALITY_COLOR = { poor: "#ff7a7a", acceptable: "#f7c94f", good: "#4ff79a" } as const;
 
 /** Countdown ring around the dot: radius and circumference of its SVG circle. */
 const RING_RADIUS = 18;
@@ -32,22 +33,13 @@ const backdrop: CSSProperties = {
   position: "fixed",
   inset: 0,
   zIndex: 50,
-  background: "rgba(0,0,0,0.9)",
-  color: "#f0f0ff",
-  fontFamily: "Inter, system-ui, sans-serif",
+  background: "radial-gradient(70rem 45rem at 50% 0%, rgba(79,110,247,0.10), transparent 70%), rgba(0,0,0,0.9)",
 };
 
-const button: CSSProperties = {
-  background: "#4f6ef7",
-  color: "#f0f0ff",
-  border: "none",
-  borderRadius: 8,
-  padding: "0.75rem 1.5rem",
-  fontSize: "1rem",
-  cursor: "pointer",
-  margin: "0 0.5rem",
-};
-
+const centred: CSSProperties = { position: "absolute", left: 0, right: 0, textAlign: "center", margin: 0 };
+const secondaryText: CSSProperties = { color: "#9a9ab8", fontSize: "0.9375rem", lineHeight: 1.5 };
+const card: CSSProperties = { borderRadius: 28, padding: "2rem 2.25rem", width: "min(26rem, calc(100% - 2rem))", margin: "0 auto", textAlign: "center" };
+const row: CSSProperties = { display: "flex", gap: "0.5rem", justifyContent: "center", flexWrap: "wrap" };
 /** Full-screen calibration UI. Owned by @gaze/core; rendered by GazeProvider. */
 export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, headMovementHint = true }: CalibrationOverlayProps) {
   const { status, point, result, failure, message, phase } = state;
@@ -55,45 +47,54 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, he
   const showResult = status === "complete" && result !== null;
   const preparing = status === "running" && !point;
   return (
-    <div role="dialog" aria-modal="true" aria-label="Gaze calibration" style={backdrop}>
-      <style>{KEYFRAMES}</style>
-      <p style={{ position: "absolute", top: "2rem", width: "100%", textAlign: "center", fontSize: "1.25rem", letterSpacing: "0.1em", margin: 0 }}>
-        Look at each dot as it appears
-      </p>
+    <div role="dialog" aria-modal="true" aria-label="Gaze calibration" className="gz-root" style={backdrop}>
+      <style>{GAZE_UI_CSS + KEYFRAMES}</style>
+      <p style={{ ...centred, top: "2.25rem", fontSize: "1.5rem", fontWeight: 600, letterSpacing: "-0.02em" }}>Look at each dot as it appears</p>
       {preparing && (
-        <div style={{ position: "absolute", top: "40%", width: "100%", textAlign: "center" }}>
-          <p role="status" data-testid="calibration-message" style={{ fontSize: "1.25rem", margin: "0 0 1.5rem" }}>
+        <div className="gz-enter" style={{ ...centred, top: "40%" }}>
+          <p role="status" data-testid="calibration-message" style={{ fontSize: "1.125rem", margin: "0 0 1.5rem", color: "#d8d8ec" }}>
             {message ?? PREPARING_TEXT[phase] ?? "Starting camera..."}
           </p>
-          <button type="button" style={{ ...button, background: "#1e1e30" }} onClick={cancel}>
+          <button type="button" className="gz-btn gz-btn-secondary" onClick={cancel}>
             Cancel
           </button>
         </div>
       )}
       {status === "running" && point && (
         <>
-          <p style={{ position: "absolute", top: "4rem", width: "100%", textAlign: "center", color: "#8080a0", margin: 0 }}>
+          <p style={{ ...centred, ...secondaryText, top: "4.75rem", fontVariantNumeric: "tabular-nums" }}>
             Point {state.pointIndex + 1} of {state.totalPoints}
           </p>
           {headMovementHint && (
-            <p data-testid="calibration-head-hint" style={{ position: "absolute", top: "6rem", width: "100%", textAlign: "center", color: "#8080a0", fontSize: "0.9rem", margin: 0 }}>
+            <p data-testid="calibration-head-hint" style={{ ...centred, ...secondaryText, top: "6.5rem", fontSize: "0.875rem" }}>
               Keep your eyes on the dot and move your head a little between dots
             </p>
           )}
           {phase === "paused" && message && (
-            <div style={{ position: "absolute", top: "8.5rem", width: "100%" }}>
+            <div style={{ position: "absolute", top: "9rem", width: "100%", padding: "0 1rem" }}>
               <NoticeBanner tone="warning" message={message} />
             </div>
           )}
           {phase === "collecting" && message && (
-            <p role="status" data-testid="calibration-note" style={{ position: "absolute", top: "8.5rem", width: "100%", textAlign: "center", color: "#f7c94f", fontSize: "0.95rem", margin: 0 }}>
+            <p role="status" data-testid="calibration-note" style={{ ...centred, top: "9rem", color: "#f7c94f", fontSize: "0.9375rem" }}>
               {message}
             </p>
           )}
-          <button type="button" style={{ ...button, background: "#1e1e30", position: "absolute", bottom: "1.5rem", left: "50%", transform: "translateX(-50%)" }} onClick={cancel}>
-            Cancel
-          </button>
-          <div data-testid="calibration-dot" style={{ position: "absolute", left: `${point.x * 100}%`, top: `${point.y * 100}%`, opacity: phase === "paused" ? 0.4 : 1 }}>
+          <div style={{ position: "absolute", bottom: "1.75rem", left: 0, right: 0, textAlign: "center" }}>
+            <button type="button" className="gz-btn gz-btn-secondary" onClick={cancel}>
+              Cancel
+            </button>
+          </div>
+          <div
+            data-testid="calibration-dot"
+            style={{
+              position: "absolute",
+              left: `${point.x * 100}%`,
+              top: `${point.y * 100}%`,
+              opacity: phase === "paused" ? 0.4 : 1,
+              transition: "left 420ms cubic-bezier(0.22,1,0.36,1), top 420ms cubic-bezier(0.22,1,0.36,1), opacity 200ms ease",
+            }}
+          >
             <div
               style={{
                 position: "absolute",
@@ -103,6 +104,7 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, he
                 height: 16,
                 borderRadius: "50%",
                 background: "#fff",
+                boxShadow: "0 0 0 4px rgba(255,255,255,0.12), 0 0 24px rgba(255,255,255,0.35)",
                 transform: "translate(-50%,-50%)",
               }}
             />
@@ -115,7 +117,7 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, he
                 height: 16,
                 borderRadius: "50%",
                 border: "2px solid #fff",
-                animation: "gaze-calibration-pulse 1s ease-out infinite",
+                animation: "gaze-calibration-pulse 1.2s cubic-bezier(0.22,1,0.36,1) infinite",
               }}
             />
             {state.pointDurationMs !== undefined && state.pointDurationMs > 0 && (
@@ -128,6 +130,7 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, he
                 aria-hidden="true"
                 style={{ position: "absolute", left: 0, top: 0, transform: "translate(-50%,-50%) rotate(-90deg)", overflow: "visible" }}
               >
+                <circle cx={RING_RADIUS + 2} cy={RING_RADIUS + 2} r={RING_RADIUS} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth={3} />
                 <circle
                   cx={RING_RADIUS + 2}
                   cy={RING_RADIUS + 2}
@@ -135,6 +138,7 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, he
                   fill="none"
                   stroke="#4f6ef7"
                   strokeWidth={3}
+                  strokeLinecap="round"
                   strokeDasharray={RING_LENGTH}
                   style={{
                     animation: `gaze-calibration-countdown ${state.pointDurationMs}ms linear forwards`,
@@ -147,7 +151,7 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, he
         </>
       )}
       {status === "failed" && (
-        <div style={{ position: "absolute", top: "35%", width: "100%", padding: "0 1rem", boxSizing: "border-box" }}>
+        <div style={{ position: "absolute", top: "35%", width: "100%", padding: "0 1rem" }}>
           <NoticeBanner
             message={failure?.message ?? "Calibration failed. Check that the camera can see your face and try again."}
             hint={failure?.hint}
@@ -159,16 +163,23 @@ export function CalibrationOverlay({ state, onRecalibrate, onClose, onCancel, he
         </div>
       )}
       {showResult && (
-        <div style={{ position: "absolute", top: "40%", width: "100%", textAlign: "center" }}>
-          <p data-testid="calibration-quality" style={{ color: QUALITY_COLOR[result.quality], fontSize: "1.5rem", margin: "0 0 1.5rem" }}>
-            Calibration quality: {result.quality}
-          </p>
-          <button type="button" style={button} onClick={onRecalibrate}>
-            Recalibrate
-          </button>
-          <button type="button" style={{ ...button, background: "#1e1e30" }} onClick={onClose}>
-            Continue
-          </button>
+        <div style={{ position: "absolute", top: "50%", left: 0, right: 0, transform: "translateY(-50%)" }}>
+          <div className="gz-material gz-enter" style={card}>
+            <p data-testid="calibration-quality" style={{ color: QUALITY_COLOR[result.quality], fontSize: "1.375rem", fontWeight: 600, letterSpacing: "-0.02em", margin: "0 0 0.5rem" }}>
+              Calibration quality: {result.quality}
+            </p>
+            <p style={{ ...secondaryText, margin: "0 0 1.5rem" }}>
+              {result.quality === "good" ? "You are ready to play." : "Recalibrating in better light usually helps."}
+            </p>
+            <div style={row}>
+              <button type="button" className="gz-btn gz-btn-primary" onClick={onClose}>
+                Continue
+              </button>
+              <button type="button" className="gz-btn gz-btn-secondary" onClick={onRecalibrate}>
+                Recalibrate
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
