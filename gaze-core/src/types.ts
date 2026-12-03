@@ -94,6 +94,9 @@ export interface CalibrationResult {
   score?: number;
 }
 
+/** Where the camera sits relative to the screen. "top" is a laptop or monitor webcam. */
+export type CameraPosition = "top" | "bottom" | "unknown";
+
 /** "webcam" uses WebGazer. "mouse" is the no-camera fallback. */
 export type GazeInputSource = "webcam" | "mouse";
 
@@ -111,11 +114,14 @@ export interface GazeProcessorConfig {
   medianWindow: number;
   /** Samples under this confidence (but over minConfidence) hold the last position, default 0.2. */
   holdConfidence: number;
-  /** pixels, default 40 */
+  /**
+   * pixels. 0 (the default) means automatic: max(30, 3% of the shorter screen side), so 30 px at 1280x800
+   * and about 43 px at 2560x1440. Any positive number is used as is.
+   */
   fixationRadius: number;
   /** ms, default 150 */
   fixationDuration: number;
-  /** ms, default 700 */
+  /** ms, default 800 */
   dwellDuration: number;
   /** ms without a valid sample before gaze:lost fires, default 500 */
   trackingTimeout: number;
@@ -123,6 +129,18 @@ export interface GazeProcessorConfig {
   minConfidence: number;
   /** Which eye drives the pointer, default "auto". Changes apply live and do not need a recalibration. */
   eyeMode: EyeMode;
+  /** Hold the shown pointer still while you stare (anchors it to the fixation). Default true. Dwell timing is not affected. */
+  holdPointer: boolean;
+  /** 0 (light) to 1 (strong). How far the eyes may wander before the held pointer lets go. Default 0.5 (about 11% of the shorter screen side). */
+  holdStrength: number;
+  /** While the pointer is held, pull it onto the centre of a nearby registered dwell region. Default true. */
+  snapToObjects: boolean;
+  /** Where the camera sits. "top" (default) also stops looking down from being read as closed eyes. */
+  cameraPosition: CameraPosition;
+  /** pixels. A dwell in progress keeps counting while gaze is this close outside its region. Default 16. */
+  hitPadding: number;
+  /** ms. A dwell in progress survives this long outside its region (time outside does not count). Default 250. */
+  leaveGraceMs: number;
 }
 export interface GazeState {
   cameraStatus: CameraStatus;
@@ -132,6 +150,10 @@ export interface GazeState {
   gaze: GazePoint | null;
   confidence: number;
   isFixating: boolean;
+  /** The pointer is held on a fixation anchor right now (`gaze` is the anchor, not the live point). Always false when `holdPointer` is off. */
+  isHolding: boolean;
+  /** Radius, in pixels, within which small eye movements keep the hold. 0 when not holding. For debug views. */
+  holdRadius: number;
   /** Calibrated, head-compensated gaze before smoothing (normalized). For debug views. null when tracking is lost. */
   rawGaze: GazePoint | null;
   /** The eyes have been closed for at least blinkHold.minClosedMs (face still visible). */
@@ -203,10 +225,16 @@ export const DEFAULT_GAZE_CONFIG: GazeProcessorConfig = {
   dCutoff: 1,
   medianWindow: 5,
   holdConfidence: 0.2,
-  fixationRadius: 40,
+  fixationRadius: 0,
   fixationDuration: 150,
-  dwellDuration: 700,
+  dwellDuration: 800,
   trackingTimeout: 500,
   minConfidence: 0.1,
   eyeMode: "auto",
+  holdPointer: true,
+  holdStrength: 0.5,
+  snapToObjects: true,
+  cameraPosition: "top",
+  hitPadding: 16,
+  leaveGraceMs: 250,
 };

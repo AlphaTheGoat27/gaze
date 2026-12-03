@@ -48,15 +48,33 @@ export function useGazeTuning(options: UseGazeTuningOptions = {}): GazeTuning {
   const { config, blinkHold, headCompensation, configure, setBlinkHold, setHeadCompensation } = controls;
 
   const settings = useMemo<GazeTuningSettings>(
-    () => ({ minCutoff: config.minCutoff, beta: config.beta, dCutoff: config.dCutoff, blinkHold, headCompensation, eyeMode: config.eyeMode }),
-    [config.minCutoff, config.beta, config.dCutoff, blinkHold, headCompensation, config.eyeMode],
+    () => ({
+      minCutoff: config.minCutoff,
+      beta: config.beta,
+      dCutoff: config.dCutoff,
+      blinkHold,
+      headCompensation,
+      eyeMode: config.eyeMode,
+      holdPointer: config.holdPointer,
+      holdStrength: config.holdStrength,
+      snapToObjects: config.snapToObjects,
+    }),
+    [config.minCutoff, config.beta, config.dCutoff, blinkHold, headCompensation, config.eyeMode, config.holdPointer, config.holdStrength, config.snapToObjects],
   );
 
   const store = useCallback((): GazeTuningStorage | null => (storage === undefined ? defaultTuningStorage() : storage), [storage]);
 
   const apply = useCallback(
     (next: GazeTuningSettings): void => {
-      configure({ minCutoff: next.minCutoff, beta: next.beta, dCutoff: next.dCutoff, eyeMode: next.eyeMode });
+      configure({
+        minCutoff: next.minCutoff,
+        beta: next.beta,
+        dCutoff: next.dCutoff,
+        eyeMode: next.eyeMode,
+        holdPointer: next.holdPointer,
+        holdStrength: next.holdStrength,
+        snapToObjects: next.snapToObjects,
+      });
       setBlinkHold(next.blinkHold);
       setHeadCompensation(next.headCompensation);
     },

@@ -78,7 +78,8 @@ describe("blink hold: pointer", () => {
   });
 
   it("lets the pointer follow closed-eye frames when blink hold is off (for comparison)", () => {
-    const e = engine({ config: FAST_SMOOTHING_CONFIG });
+    // Pointer hold off too, so the pointer follows every frame and only blink hold is compared.
+    const e = engine({ config: { ...FAST_SMOOTHING_CONFIG, holdPointer: false } });
     e.setBlinkHold({ enabled: false });
     feed(e, 0, 200, 50, () => [0.5, 0.5, OPEN]);
     feed(e, 250, 300, 50, () => [0.9, 0.1, CLOSED]);

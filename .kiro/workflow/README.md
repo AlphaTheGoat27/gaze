@@ -61,17 +61,18 @@ Frozen by step 02 at main `868a3ef`. That is the `feat/core` merge `3005eb8`, pl
 **Hooks**
 - `useGaze(): GazeState` returns:
   - `cameraStatus`, `calibrationStatus`, `calibrationQuality`
-  - `gaze: GazePoint | null` (normalized 0 to 1), `rawGaze`, `confidence`, `isFixating`
+  - `gaze: GazePoint | null` (normalized 0 to 1; the held anchor while `isHolding`), `rawGaze`, `confidence`, `isFixating`
+  - `isHolding`, `holdRadius` (pixels, 0 when not holding)
   - `eyesClosed`, `eyeOpenness`
   - `drivingEye: "left" | "right" | "both" | null`, `eyeConfidence: { left, right } | null`, `eyePoints: { left, right } | null`
   - `dwellProgress: Record<string, number>`, `isTracking`, `fps`, `inputSource`
   - `error: string | null`, `cameraError: CameraError | null`, `faceDetected`
 - `useCalibration(): { status, quality, phase: CalibrationPhase, failure: CalibrationFailure | null, start(): Promise<CalibrationResult>, reset(), cancel() }`. `start` rejects with `CalibrationFailedError`.
-- `useDwell(regions: DwellRegion[], options?: { cooldown?: number }): { progress, activeRegionId, completedRegionId }`. `DwellRegion = { id, x, y, width, height, dwellDuration? }` in viewport pixels.
+- `useDwell(regions: DwellRegion[], options?: { cooldown?: number }): { progress, activeRegionId, completedRegionId }`. `DwellRegion = { id, x, y, width, height, dwellDuration? }` in viewport pixels. A dwell in progress tolerates `hitPadding` (16 px) outside its region and `leaveGraceMs` (250 ms) away (not counted), and a neighbour cannot take it over at the shared edge. Cooldown and no double fire are unchanged.
 - `useGazeEvents(): { on(event, handler): () => void }`
 - `useGazeControls(): { inputSource, error, start(), stop(), setInputSource(s), headCompensation, setHeadCompensation(b), recenter(target?, options?), blinkHold, setBlinkHold(b), config, configure(partial) }`. `start()` never throws. Check `cameraError` or listen for `gaze:error`. Pass `configure({ eyeMode })` to change the eye live.
 - `useHeadPose(): HeadStatus`
-- `useGazeTuning(options?): { settings, defaults, isDefault, update(partial), reset() }`. `settings` are `{ minCutoff, beta, dCutoff, blinkHold, headCompensation, eyeMode }`, saved in localStorage under `gaze:tuning`.
+- `useGazeTuning(options?): { settings, defaults, isDefault, update(partial), reset() }`. `settings` are `{ minCutoff, beta, dCutoff, blinkHold, headCompensation, eyeMode, holdPointer, holdStrength, snapToObjects }`, saved in localStorage under `gaze:tuning`.
 - `useDiagnostics(): { entries: DiagnosticEntry[], text, clear() }`. The log is kept in memory only. `formatDiagnosticEntry(entry)` formats one entry.
 
 **Events** (`GazeEvent`, `GazeEventPayload<E>`)
@@ -98,25 +99,33 @@ Frozen by step 02 at main `868a3ef`. That is the `feat/core` merge `3005eb8`, pl
 | `dCutoff` | 1 |
 | `medianWindow` | 5 |
 | `holdConfidence` | 0.2 |
-| `fixationRadius` | 40 |
+| `fixationRadius` | 0 (automatic: max(30 px, 3% of the shorter screen side)) |
 | `fixationDuration` | 150 |
-| `dwellDuration` | 700 |
+| `dwellDuration` | 800 |
 | `trackingTimeout` | 500 |
 | `minConfidence` | 0.1 |
 | `eyeMode` | `"auto"` (`EyeMode` is `"auto" \| "both" \| "left" \| "right"`) |
+| `holdPointer` | true (hold the shown pointer still while staring) |
+| `holdStrength` | 0.5 (0 Light to 1 Strong; hold radius 6% to 16% of the shorter screen side) |
+| `snapToObjects` | true (while held, snap onto a registered region centre within 48 px) |
+| `cameraPosition` | `"top"` (`CameraPosition` is `"top" \| "bottom" \| "unknown"`) |
+| `hitPadding` | 16 |
+| `leaveGraceMs` | 250 |
 
 `sanitizeGazeConfig` clamps values to `GAZE_CONFIG_LIMITS`.
 
-Dwell per app:
-- FIND uses 700 ms, set with `config={{ dwellDuration: 700 }}` or per region.
-- JUDGE uses 2000 ms per region (`dwellDuration: 2000`).
-- FLIGHT reads `gaze:move` and sets no dwell.
+Dwell per app (the user decided 800 ms everywhere):
+- FIND and JUDGE use the 800 ms default. They need not set `dwellDuration`; any per-region value should be 800.
+- FLIGHT reads `gaze:move` and sets no dwell. `gaze:move` payloads are not affected by the pointer hold.
 
 **Other value exports:**
 - Defaults and constants: `DEFAULT_BLINK_HOLD`, `DEFAULT_HEAD_COMPENSATION`, `DEFAULT_HEAD_GAINS`, `DEFAULT_EYE_FUSION`, `DEFAULT_GAZE_TUNING`, `GAZE_TUNING_STORAGE_KEY` (`"gaze:tuning"`), `GAZE_TUNING_SLIDER_RANGES`, `EYE_MODES`.
 - Eye fusion: `EyeFusion` (class), `isEyeMode`.
 - Tuning slider mappings: `minCutoffFromSteadiness`, `steadinessFromMinCutoff`, `betaFromCatchUp`, `catchUpFromBeta`, `dCutoffFromMovementDetection`, `movementDetectionFromDCutoff`.
 - Tuning storage: `sanitizeGazeTuning`, `loadGazeTuning`, `saveGazeTuning`, `clearGazeTuning`.
+- Pointer hold: `GazeLock` (class), `DEFAULT_GAZE_LOCK`, `HOLD_RADIUS_RANGE`, `SACCADE_RELEASE_FACTOR`, `holdRadiusFor`, `autoFixationRadius`.
+- Calibration fit: `fitCalibration`, `fitPolynomial`, `fitAffine`, `leaveOneOutError`, `applyMapping`, `defaultCalibrationGrid`, `POLYNOMIAL_MIN_DOTS`, `POLYNOMIAL_MIN_GAIN`.
+- Dwell, blink and camera: `DEFAULT_HIT_PADDING`, `DEFAULT_LEAVE_GRACE_MS`, `lookDownThresholdScale`, `CAMERA_POSITIONS`, `isCameraPosition`.
 
 **Other type exports:**
 - Provider, hooks and components: `GazeProviderProps`, `CalibrationControls`, `GazeEventSubscriber`, `GazeControls`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`, `NoticeBannerProps`, `Diagnostics`.
@@ -125,11 +134,12 @@ Dwell per app:
 - Camera: `CameraError`, `CameraErrorCode`, `CameraStatus`.
 - Head pose and blink: `BlinkHoldConfig`, `HeadCompensationConfig`, `HeadGains`, `HeadStatus`, `HeadPose`, `HeadPoseDelta`, `RecenterOptions`, `RecenterResult`.
 - Eyes: `EyeFusionConfig`, `EyeFusionResult`, `EyeMode`, `EyeSample`, `EyeSide`, `DrivingEye`.
+- Pointer hold and calibration fit: `GazeLockConfig`, `GazeLockInput`, `GazeLockOutput`, `CameraPosition`, `CalibrationFit`, `CalibrationMapping`, `AffineMapping`, `PolynomialMapping`, `CalibrationPointData`.
 - Gaze data, dwell and events: `DwellOptions`, `DwellRegion`, `DwellState`, `GazeEvent`, `GazeEventHandler`, `GazeEventPayload`, `GazeInputSource`, `GazePoint`, `GazeProcessorConfig`, `GazeState`, `RawGazePoint` (optional `pose`, `eyeOpenness`, `leftEye`, `rightEye`).
 
 **`@gaze/core/test-utils`:**
 - `MockGazeProvider({ script: MockGazeScript[], config?, intervalMs?, children })`, `MockGazeEstimator`, `emitGazeScript`.
-- `FAST_SMOOTHING_CONFIG` = `{ medianWindow: 1, minCutoff: 3, beta: 20, dCutoff: 5 }`.
+- `FAST_SMOOTHING_CONFIG` = `{ medianWindow: 1, minCutoff: 3, beta: 20, dCutoff: 5, holdPointer: false }`.
 - Types: `MockGazeProviderProps`, and `MockGazeScript` = `{ x, y, timestamp, regionId?, confidence?, pose?, eyeOpenness? }` with x and y normalized.
 
 **Removed before the freeze (do not use):** `smoothingAlpha`, `stability`, `lockRadius`, `lockReleaseRadius`, `lockDuration`, `lockReleaseSamples`, `GazeState.isLocked`, `GazeStabilityMode`.

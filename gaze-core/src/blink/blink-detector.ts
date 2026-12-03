@@ -72,6 +72,12 @@ export interface BlinkHoldConfig {
    * Past it, tracking counts as lost (gaze:lost) and in-progress dwell resets. Default 1000.
    */
   graceMs: number;
+  /**
+   * With the camera above the screen, looking at the bottom of the screen lowers the upper lids and the eye
+   * aspect ratio drops without the eyes closing. The engine scales both thresholds down to this factor as
+   * the pointer moves from 40% of the screen height to the bottom edge. 1 turns it off. Default 0.65.
+   */
+  lookDownScale?: number;
 }
 
 export const DEFAULT_BLINK_HOLD: BlinkHoldConfig = {
@@ -81,7 +87,19 @@ export const DEFAULT_BLINK_HOLD: BlinkHoldConfig = {
   minClosedMs: 60,
   reopenSkipSamples: 2,
   graceMs: 1000,
+  lookDownScale: 0.65,
 };
+
+/**
+ * Threshold scale for a pointer at height `y` (0 top, 1 bottom) with the camera above the screen: 1 down to
+ * 40% of the height, then falling linearly to `lookDownScale` at the bottom edge.
+ */
+export function lookDownThresholdScale(y: number | null | undefined, lookDownScale: number = DEFAULT_BLINK_HOLD.lookDownScale ?? 1): number {
+  if (y === null || y === undefined || !Number.isFinite(y)) return 1;
+  const s = Math.min(1, Math.max(0.3, lookDownScale));
+  const t = Math.min(1, Math.max(0, (y - 0.4) / 0.6));
+  return 1 - (1 - s) * t;
+}
 
 export interface BlinkSample {
   /** The sample is unreliable (eyes closed or just reopening) and should not move the pointer. */
@@ -116,13 +134,17 @@ export class BlinkDetector {
     this.skipLeft = 0;
   }
 
-  /** `openness` undefined or null means no eye data for this frame (mouse input, no face mesh): treated as open. */
-  update(openness: number | null | undefined, now: number): BlinkSample {
+  /**
+   * `openness` undefined or null means no eye data for this frame (mouse input, no face mesh): treated as open.
+   * `thresholdScale` (default 1) multiplies both thresholds for this frame (see `lookDownThresholdScale`).
+   */
+  update(openness: number | null | undefined, now: number, thresholdScale = 1): BlinkSample {
     if (openness === null || openness === undefined || !Number.isFinite(openness)) {
       this.reset();
       return OPEN;
     }
-    const threshold = this.closedSince === null ? this.config.closeThreshold : Math.max(this.config.openThreshold, this.config.closeThreshold);
+    const scale = Number.isFinite(thresholdScale) && thresholdScale > 0 ? Math.min(1, thresholdScale) : 1;
+    const threshold = scale * (this.closedSince === null ? this.config.closeThreshold : Math.max(this.config.openThreshold, this.config.closeThreshold));
     if (openness < threshold) {
       this.closedSince ??= now;
       this.skipLeft = Math.max(0, Math.floor(this.config.reopenSkipSamples));

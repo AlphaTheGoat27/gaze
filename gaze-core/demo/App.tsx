@@ -273,6 +273,11 @@ export function App() {
         </div>
         <div>confidence: {gaze.confidence.toFixed(2)}</div>
         <div>fixating: {gaze.isFixating ? "yes" : "no"}</div>
+        <div aria-live="polite">
+          pointer:{" "}
+          <span style={{ color: gaze.isHolding ? C.success : C.muted }}>{gaze.isHolding ? `Holding (radius ${Math.round(gaze.holdRadius)} px)` : "following"}</span>
+          {!controls.config.holdPointer && <span style={{ color: C.muted }}> hold off</span>}
+        </div>
         <div>
           eyes: <span style={{ color: gaze.eyesClosed ? C.warning : C.text }}>{gaze.eyesClosed ? "closed (holding)" : "open"}</span>
           {gaze.eyesClosed && !controls.blinkHold && <span style={{ color: C.muted }}> hold off</span>}
@@ -370,7 +375,7 @@ export function App() {
       </div>
 
       <div style={{ ...panel, bottom: 24, right: 24, maxWidth: 340, color: C.muted, fontSize: "0.85rem", lineHeight: 1.6 }}>
-        Look at the box in the middle for 1.5 s to complete a dwell. To compare head compensation, calibrate, then
+        Look at the box in the middle for 0.8 s to complete a dwell. While you stare, the pointer settles and shows Holding; the faint circle is how far your eyes can wander before it lets go. To compare head compensation, calibrate, then
         move your head while watching the box with the checkbox on and off. Recenter fixes remaining drift. Open TUNING on the right to change Steadiness and Catch-up speed live: hold your eyes on one spot and watch the jitter readout, then look between targets to feel the lag. Your choices are saved in this browser. Blink a few times with Blink hold on and off. If the pointer only lands when both eyes agree, open TUNING and try Eye to follow: the blue and green dots show where each eye points, and the status panel shows which eye is driving the cursor. Accuracy
         depends on your camera, lighting and calibration. It has not been verified automatically: check it yourself with a real webcam.
       </div>
@@ -454,6 +459,48 @@ export function App() {
             transform: `translate(${rawDot.x}px, ${rawDot.y}px)`,
           }}
         />
+      )}
+
+      {cursor && gaze.isHolding && gaze.holdRadius > 0 && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            zIndex: 30,
+            left: 0,
+            top: 0,
+            width: gaze.holdRadius * 2,
+            height: gaze.holdRadius * 2,
+            marginLeft: -gaze.holdRadius,
+            marginTop: -gaze.holdRadius,
+            borderRadius: "50%",
+            border: "1px dashed rgba(255,255,255,0.18)",
+            pointerEvents: "none",
+            transform: `translate(${cursor.x}px, ${cursor.y}px)`,
+          }}
+        />
+      )}
+
+      {cursor && gaze.isHolding && (
+        <div
+          aria-hidden="true"
+          style={{
+            ...mono,
+            position: "fixed",
+            zIndex: 30,
+            left: 0,
+            top: 0,
+            marginLeft: 16,
+            marginTop: -28,
+            fontSize: "0.7rem",
+            letterSpacing: "0.15em",
+            color: C.success,
+            pointerEvents: "none",
+            transform: `translate(${cursor.x}px, ${cursor.y}px)`,
+          }}
+        >
+          HOLDING
+        </div>
       )}
 
       {cursor && (

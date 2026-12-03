@@ -49,7 +49,17 @@ const throwing: GazeTuningStorage = {
 
 describe("tuning defaults", () => {
   it("are exactly the adaptive defaults", () => {
-    expect(DEFAULT_GAZE_TUNING).toEqual({ minCutoff: 0.4, beta: 1.5, dCutoff: 1, blinkHold: true, headCompensation: true, eyeMode: "auto" });
+    expect(DEFAULT_GAZE_TUNING).toEqual({
+      minCutoff: 0.4,
+      beta: 1.5,
+      dCutoff: 1,
+      blinkHold: true,
+      headCompensation: true,
+      eyeMode: "auto",
+      holdPointer: true,
+      holdStrength: 0.5,
+      snapToObjects: true,
+    });
     expect(DEFAULT_GAZE_TUNING.minCutoff).toBe(DEFAULT_GAZE_CONFIG.minCutoff);
     expect(DEFAULT_GAZE_TUNING.beta).toBe(DEFAULT_GAZE_CONFIG.beta);
     expect(DEFAULT_GAZE_TUNING.dCutoff).toBe(DEFAULT_GAZE_CONFIG.dCutoff);
@@ -126,7 +136,10 @@ describe("sanitizeGazeTuning", () => {
       dCutoff: DEFAULT_GAZE_TUNING.dCutoff,
       blinkHold: DEFAULT_GAZE_TUNING.blinkHold,
       headCompensation: false,
-        eyeMode: DEFAULT_GAZE_TUNING.eyeMode,
+      eyeMode: DEFAULT_GAZE_TUNING.eyeMode,
+      holdPointer: DEFAULT_GAZE_TUNING.holdPointer,
+      holdStrength: DEFAULT_GAZE_TUNING.holdStrength,
+      snapToObjects: DEFAULT_GAZE_TUNING.snapToObjects,
     });
   });
 
@@ -155,14 +168,24 @@ describe("sanitizeGazeConfig", () => {
 describe("tuning persistence", () => {
   it("saves under gaze:tuning and loads the same settings back", () => {
     const storage = memoryStorage();
-    const settings = { minCutoff: 0.2, beta: 3, dCutoff: 1.5, blinkHold: false, headCompensation: true, eyeMode: "left" as const };
+    const settings = {
+      minCutoff: 0.2,
+      beta: 3,
+      dCutoff: 1.5,
+      blinkHold: false,
+      headCompensation: true,
+      eyeMode: "left" as const,
+      holdPointer: false,
+      holdStrength: 0.8,
+      snapToObjects: false,
+    };
     saveGazeTuning(settings, storage);
     expect([...storage.data.keys()]).toEqual([GAZE_TUNING_STORAGE_KEY]);
     expect(JSON.parse(storage.data.get(GAZE_TUNING_STORAGE_KEY) ?? "{}")).toEqual(settings);
     expect(loadGazeTuning(storage)).toEqual(settings);
   });
 
-  it("stores only the six tuning fields, even if more are passed", () => {
+  it("stores only the nine tuning fields, even if more are passed", () => {
     const storage = memoryStorage();
     const extra = { ...DEFAULT_GAZE_TUNING, frame: "data:image/png;base64,AAAA" } as unknown as typeof DEFAULT_GAZE_TUNING;
     saveGazeTuning(extra, storage);
@@ -172,7 +195,10 @@ describe("tuning persistence", () => {
       "dCutoff",
       "eyeMode",
       "headCompensation",
+      "holdPointer",
+      "holdStrength",
       "minCutoff",
+      "snapToObjects",
     ]);
   });
 
@@ -230,5 +256,35 @@ describe("eye mode in tuning settings", () => {
   it("sanitizeGazeConfig restores an invalid eyeMode to the default", () => {
     expect(sanitizeGazeConfig({ ...DEFAULT_GAZE_CONFIG, eyeMode: "nope" as never }).eyeMode).toBe("auto");
     expect(sanitizeGazeConfig({ ...DEFAULT_GAZE_CONFIG, eyeMode: "left" }).eyeMode).toBe("left");
+  });
+});
+
+describe("sanitizeGazeConfig hold and dwell tolerance fields", () => {
+  it("clamps the new numbers and falls back for wrong types", () => {
+    const bad = { ...DEFAULT_GAZE_CONFIG, holdStrength: 3, fixationRadius: -5, hitPadding: Number.NaN, leaveGraceMs: 99999 } as typeof DEFAULT_GAZE_CONFIG;
+    const wrong = { ...bad, holdPointer: "yes", snapToObjects: 1, cameraPosition: "side" } as unknown as typeof DEFAULT_GAZE_CONFIG;
+    expect(sanitizeGazeConfig(wrong)).toMatchObject({
+      holdStrength: 1,
+      fixationRadius: 0,
+      hitPadding: DEFAULT_GAZE_CONFIG.hitPadding,
+      leaveGraceMs: GAZE_CONFIG_LIMITS.leaveGraceMs.max,
+      holdPointer: true,
+      snapToObjects: true,
+      cameraPosition: "top",
+    });
+    expect(sanitizeGazeConfig({ ...DEFAULT_GAZE_CONFIG, cameraPosition: "unknown" }).cameraPosition).toBe("unknown");
+  });
+
+  it("defaults to hold on, medium strength, snap on, camera on top, 16 px padding and 250 ms grace", () => {
+    expect(DEFAULT_GAZE_CONFIG).toMatchObject({
+      holdPointer: true,
+      holdStrength: 0.5,
+      snapToObjects: true,
+      cameraPosition: "top",
+      hitPadding: 16,
+      leaveGraceMs: 250,
+      fixationRadius: 0,
+      dwellDuration: 800,
+    });
   });
 });

@@ -31,7 +31,7 @@ What the page shows:
 - **Start camera** asks for webcam permission and starts WebGazer. The frames stay in the browser.
 - **Calibrate** runs the 9-point calibration overlay. Look at each dot until it moves. When it finishes, the quality result appears (poor in red, acceptable in yellow, good in green) with a Recalibrate button.
 - A **gaze cursor** follows the smoothed gaze position.
-- A **dwell test region** sits in the middle of the screen. Look at it for 1.5 s and its progress ring fills, a completion is counted, and the box waits for you to look away before it can fire again.
+- A **dwell test region** sits in the middle of the screen. Look at it for 0.8 s and its progress ring fills, a completion is counted, and the box waits for you to look away before it can fire again.
 - A **status readout** shows camera status, input source, FPS, calibration status and quality, tracking found or lost, confidence, fixation and normalized gaze.
 - An **event log** lists tracking lost and restored, dwell completions and fixations.
 - The **Mouse fallback** toggle swaps the webcam for the pointer, so you can test the pipeline without a camera.
@@ -103,9 +103,12 @@ The tests never use a webcam. They drive the engine with scripted gaze from `Moc
 |---|---|
 | Smoothing, 0-1 clamping, loss and restore | `tests/gaze-processor.test.ts` |
 | Fixation inside radius, none during a jump | `tests/fixation-detector.test.ts` |
-| Dwell start, complete, reset, cooldown, per-region durations | `tests/dwell-manager.test.ts` |
+| Dwell start, complete, reset, cooldown, per-region durations, hit padding, leave grace, owner hysteresis, `nearestRegion` | `tests/dwell-manager.test.ts` |
+| Pointer hold: jitter cut, engage ease, tolerance of small movements, outlier, drift and saccade release, ease-out, snap, screen-scaled radii | `tests/gaze-lock.test.ts`, `tests/fixation-detector.test.ts` |
+| Hold, 800 ms dwell, `gaze:move` unchanged, camera above the screen (look-down blink, bottom overshoot) in the engine | `tests/lock-engine.test.ts` |
 | Event payloads, `off()` | `tests/event-manager.test.ts` |
 | Calibration quality from sample variance, affine fit | `tests/calibration-math.test.ts`, `tests/calibration-manager.test.ts` |
+| Second-order calibration fit, leave-one-dot-out guard, fallback, 8%/92% grid | `tests/calibration-fit.test.ts` |
 | Camera denied and disconnected | `tests/camera-manager.test.ts` |
 | Full pipeline and runtime wiring | `tests/gaze-engine.test.ts`, `tests/gaze-runtime.test.ts` |
 | Estimators | `tests/mouse-source.test.ts`, `tests/webgazer-estimator.test.ts` |
@@ -141,7 +144,7 @@ A higher beta (4) let noise speed open the filter and gave little gain. A lower 
 
 **User tuning.** `GazeTuningPanel` (and `useGazeTuning()` for apps with their own UI) lets each user move these values in plain words. **Steadiness** maps to `minCutoff` with the scale inverted, so moving right lowers the cutoff and holds the pointer stiller. **Catch-up speed** maps to `beta`. `dCutoff` sits under **Advanced** as **Movement detection**. Each slider is logarithmic and centred on its default, so the default is position 50. Values are clamped to `GAZE_CONFIG_LIMITS` in the engine and saved under the localStorage key `gaze:tuning`. See `docs/api.md` for the full mapping.
 
-**Dwell.** Dwell timing is unchanged: FIND 700 ms and JUDGE 2 000 ms are counted the same way. A steadier pointer leaves a region less often, so a higher Steadiness can make dwell complete more reliably at the cost of a slower pointer.
+**Dwell.** FIND and JUDGE both use the 800 ms default. A steadier pointer leaves a region less often, so a higher Steadiness can make dwell complete more reliably at the cost of a slower pointer.
 
 > **Not verified across hardware.** The table above comes from scripted noise (`tests/gaze-stabilizer.test.ts`) and an offline simulation. The defaults have been checked by one person on one webcam. Check yours in the demo: look at one spot and watch the jitter readout while you move the Steadiness slider.
 ## Blinks
@@ -153,7 +156,7 @@ A higher beta (4) let noise speed open the filter and gave little gain. A lower 
 1. For every frame the estimator computes the **eye aspect ratio** (Soukupova and Cech, 2016) of both eyes from the FaceMesh eyelid landmarks (33, 160, 158, 133, 153, 144 and 362, 385, 387, 263, 373, 380), then attaches the mean as `eyeOpenness`. Open eyes give about 0.25 to 0.35. Closed eyes give under 0.15. The landmarks are read in place and never stored.
 2. `BlinkDetector` marks a frame closed under `closeThreshold` (0.18). Closed eyes count as open again only above `openThreshold` (0.22). `eyesClosed` in `GazeState` turns true after `minClosedMs` (60 ms).
 3. While closed, and for `reopenSkipSamples` (2) frames after reopening, the engine **holds**. The filter state is untouched, the pointer stays put, no `gaze:move` is emitted, and the loss timer is refreshed. Dwell keeps counting against the held point. Because the filter never saw the garbage frames, it resumes from where it was, without a jump.
-4. **Grace period** (`graceMs`, 1000 ms; a normal blink lasts 100 to 400 ms). A closure longer than this becomes a tracking loss: `gaze:lost` fires and in-progress dwell resets. JUDGE therefore never counts a long closure toward its 2 000 ms.
+4. **Grace period** (`graceMs`, 1000 ms; a normal blink lasts 100 to 400 ms). A closure longer than this becomes a tracking loss: `gaze:lost` fires and in-progress dwell resets. A long closure therefore never counts toward a dwell.
 5. Losing the face entirely (no predictions) is unchanged: `gaze:lost` 500 ms after the last sample.
 
 Closed-eye frames are not passed to calibration. Mouse input and mock scripts without `eyeOpenness` never trigger the hold. Turn it off with `useGazeControls().setBlinkHold(false)` or `runtimeOptions={{ blinkHold: { enabled: false } }}`.
@@ -189,3 +192,17 @@ Closed-eye frames are not passed to calibration. Mouse input and mock scripts wi
 ## Privacy
 
 Webcam frames and landmarks are processed in the browser and are never stored or sent over the network. WebGazer's cross-session storage is turned off. Only the in-memory calibration mapping is kept for the session. The tuning panel stores six values (`minCutoff`, `beta`, `dCutoff`, `blinkHold`, `headCompensation` and the `eyeMode` choice) in localStorage under `gaze:tuning`, and nothing else.
+
+## Lock-on: pointer hold, dwell tolerance, camera above the screen
+
+**Problem.** Users reported that looking at an object without moving did not make the pointer stay still or lock on. The code explained it: the fixation detector only reported fixations and never changed the pointer, and dwell reset on the first sample outside a region (one bad frame in about 24 at 800 ms and 30 fps).
+
+**Pointer hold (`src/lock/gaze-lock.ts`).** While the fixation detector says you are staring, the shown pointer eases (120 ms) onto an anchor and stays there through the small movements eyes make while looking at one object. The hold radius scales with the screen: 6% to 16% of the shorter side ("Hold strength" Light to Strong, default 11%, 88 px at 1280x800). One outlier sample never releases it. Two samples beyond 1.5 hold radii (a saccade) release at once, and a slow drift outside the radius releases after 120 ms. The pointer then eases back to the live point in 80 ms. With "Snap to objects" the held pointer moves onto the centre of a registered dwell region within 48 px. An earlier `locked` smoothing mode was removed after webcam testing. This hold is different: it runs after the adaptive filter instead of replacing it, scales with the screen, eases in and out instead of jumping, and is a plain toggle ("Hold the pointer still when I stare") that is saved with the other tuning.
+
+**Dwell tolerance (`src/dwell/dwell-manager.ts`).** A dwell starts on the exact bounds. Once started it tolerates 16 px outside the region, pauses for up to 250 ms when gaze leaves (time outside is not counted), and a neighbour cannot take it over at the shared edge. A real look-away still resets it. Cooldown and "no double fire" are unchanged. Default dwell is 800 ms for every app.
+
+**Camera above the screen.** `cameraPosition: "top"` is the default. Calibration may use a second-order fit (`src/calibration/calibration-fit.ts`) when it beats the affine fit on leave-one-dot-out error; the outer calibration dots sit at 8% and 92%; looking at the bottom of the screen is not read as closed eyes; and a bottom overshoot of up to 0.2 screen heights still moves the pointer. Calibration dots still take 2 s each.
+
+**Screen-scaled fixation radius.** `fixationRadius: 0` (default) means max(30 px, 3% of the shorter side).
+
+**What is verified.** The tests drive all of this with scripted, seeded noise and no webcam. With webcam-like noise (40 px, spikes of 300 px) the held pointer's jitter is under 20% of the input. None of it has been verified on hardware. Try it in the demo: stare at the box; the status panel should switch to "Holding", a faint circle shows the hold radius, and the ring should fill in 0.8 s.

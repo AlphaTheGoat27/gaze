@@ -66,3 +66,23 @@ describe("FixationDetector", () => {
     expect(d.isFixating).toBe(false);
   });
 });
+describe("FixationDetector centroid", () => {
+  it("is the mean of the points since the stable period began and resets with it", () => {
+    const d = new FixationDetector(40, 150);
+    expect(d.centroid).toBeNull();
+    d.update({ x: 100, y: 100 }, 0);
+    d.update({ x: 110, y: 90 }, 50);
+    d.update({ x: 120, y: 110 }, 100);
+    expect(d.centroid).toEqual({ x: 110, y: 100 });
+    d.update({ x: 400, y: 400 }, 150); // leaves the radius: a new period starts here
+    expect(d.centroid).toEqual({ x: 400, y: 400 });
+    d.reset();
+    expect(d.centroid).toBeNull();
+  });
+
+  it("reports the start radius in use", () => {
+    const d = new FixationDetector(30, 150);
+    d.configure(43, 150);
+    expect(d.currentRadius).toBe(43);
+  });
+});

@@ -8,7 +8,7 @@ if (!root) throw new Error("Missing #root element");
 
 createRoot(root).render(
   <StrictMode>
-    <GazeProvider config={{ dwellDuration: 1500 }}>
+    <GazeProvider config={{ dwellDuration: 800 }}>
       <App />
     </GazeProvider>
   </StrictMode>,

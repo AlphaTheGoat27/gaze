@@ -1,13 +1,14 @@
-import { BlinkDetector, DEFAULT_BLINK_HOLD, type BlinkHoldConfig } from "../blink/blink-detector";
+import { BlinkDetector, DEFAULT_BLINK_HOLD, lookDownThresholdScale, type BlinkHoldConfig } from "../blink/blink-detector";
 import { GazeEventManager } from "../events/event-manager";
 import { DwellManager } from "../dwell/dwell-manager";
 import { FixationDetector } from "../fixation/fixation-detector";
+import { autoFixationRadius, GazeLock } from "../lock/gaze-lock";
 import { EyeFusion } from "../fusion/eye-fusion";
 import { HeadCompensator, type HeadCompensationConfig } from "../head/head-compensator";
 import { meanPose, type HeadPose } from "../head/head-pose";
 import { GazeProcessor } from "../processor/gaze-processor";
 import { sanitizeGazeConfig } from "../processor/sanitize-config";
-import { applyMapping, type AffineMapping } from "../calibration/calibration-math";
+import { applyMapping, type CalibrationMapping } from "../calibration/calibration-math";
 import {
   DEFAULT_GAZE_CONFIG,
   type DwellRegion,
@@ -38,8 +39,16 @@ const FIXATION_RELEASE_FACTOR = 1.5;
  */
 export const OFFSCREEN_MARGIN = 0.1;
 
-function isOffscreen(p: GazePoint): boolean {
-  return p.x < -OFFSCREEN_MARGIN || p.x > 1 + OFFSCREEN_MARGIN || p.y < -OFFSCREEN_MARGIN || p.y > 1 + OFFSCREEN_MARGIN;
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+/**
+ * With the camera above the screen the estimate overshoots most at the bottom edge, so a point there is
+ * counted as off-screen only beyond this larger margin.
+ */
+export const OFFSCREEN_MARGIN_BOTTOM_CAMERA_TOP = 0.2;
+
+function isOffscreen(p: GazePoint, bottomMargin = OFFSCREEN_MARGIN): boolean {
+  return p.x < -OFFSCREEN_MARGIN || p.x > 1 + OFFSCREEN_MARGIN || p.y < -OFFSCREEN_MARGIN || p.y > 1 + bottomMargin;
 }
 
 /** Mean calibrated gaze (before head compensation) and mean head pose over a capture window. */
@@ -56,6 +65,8 @@ const INITIAL_STATE: GazeState = {
   gaze: null,
   confidence: 0,
   isFixating: false,
+  isHolding: false,
+  holdRadius: 0,
   rawGaze: null,
   eyesClosed: false,
   eyeOpenness: null,
@@ -90,9 +101,14 @@ export class GazeEngine {
   private config: GazeProcessorConfig;
   private readonly processor: GazeProcessor;
   private readonly fixation: FixationDetector;
+  /** Holds the shown pointer still while the user stares. */
+  private readonly lock: GazeLock;
+  private viewport: { width: number; height: number } = { width: 0, height: 0 };
+  /** The pixel point dwell was last fed, reused while a blink holds the pointer. */
+  private lastDwellPoint: GazePoint | null = null;
   private readonly dwell: DwellManager;
   private readonly getViewport: () => { width: number; height: number };
-  private mapping: AffineMapping | null = null;
+  private mapping: CalibrationMapping | null = null;
   private state: GazeState = INITIAL_STATE;
   private readonly listeners = new Set<() => void>();
   private readonly rawListeners = new Set<(raw: RawGazePoint) => void>();
@@ -106,11 +122,14 @@ export class GazeEngine {
     this.processor = new GazeProcessor(this.config, this.events);
     this.blink = new BlinkDetector({ ...DEFAULT_BLINK_HOLD, ...options.blinkHold });
     this.eyes = new EyeFusion({ mode: this.config.eyeMode });
-    this.fixation = new FixationDetector(this.config.fixationRadius, this.config.fixationDuration, this.fixationRelease());
+    this.fixation = new FixationDetector(this.fixationRadius(), this.config.fixationDuration, this.fixationRelease());
+    this.lock = new GazeLock({ enabled: this.config.holdPointer, strength: this.config.holdStrength, snap: this.config.snapToObjects });
     this.dwell = new DwellManager(this.events, {
       defaultDuration: this.config.dwellDuration,
       cooldown: options.dwellCooldown ?? 1000,
       trackingLoss: options.dwellTrackingLoss ?? "pause",
+      hitPadding: this.config.hitPadding,
+      leaveGraceMs: this.config.leaveGraceMs,
     });
   }
 
@@ -154,8 +173,9 @@ export class GazeEngine {
   setConfig(partial: Partial<GazeProcessorConfig>): void {
     this.config = sanitizeGazeConfig({ ...this.config, ...partial });
     this.processor.setConfig(this.config);
-    this.fixation.configure(this.config.fixationRadius, this.config.fixationDuration, this.fixationRelease());
-    this.dwell.configure({ defaultDuration: this.config.dwellDuration });
+    this.fixation.configure(this.fixationRadius(), this.config.fixationDuration, this.fixationRelease());
+    this.lock.configure({ enabled: this.config.holdPointer, strength: this.config.holdStrength, snap: this.config.snapToObjects });
+    this.dwell.configure({ defaultDuration: this.config.dwellDuration, hitPadding: this.config.hitPadding, leaveGraceMs: this.config.leaveGraceMs });
     if (this.eyes.mode !== this.config.eyeMode) this.eyes.setMode(this.config.eyeMode);
     this.notify();
   }
@@ -166,7 +186,7 @@ export class GazeEngine {
     this.notify();
   }
 
-  setMapping(mapping: AffineMapping | null): void {
+  setMapping(mapping: CalibrationMapping | null): void {
     this.mapping = mapping;
   }
 
@@ -206,7 +226,9 @@ export class GazeEngine {
     // A long silent gap is a loss: pause dwell/fixation before this sample resumes them.
     this.processor.tick(raw.timestamp);
     this.syncTracking(raw.timestamp);
-    const blink = this.blink.update(raw.eyeOpenness, raw.timestamp);
+    // Camera above the screen: looking at the bottom lowers the lids, so the closed-eye thresholds drop there.
+    const blinkScale = this.config.cameraPosition === "top" ? lookDownThresholdScale(this.state.gaze?.y, this.blink.settings.lookDownScale) : 1;
+    const blink = this.blink.update(raw.eyeOpenness, raw.timestamp, blinkScale);
     const eyes = { eyesClosed: blink.eyesClosed, eyeOpenness: raw.eyeOpenness ?? null };
     if (blink.hold) {
       this.holdForBlink(raw.timestamp, blink.overGrace, eyes);
@@ -218,7 +240,7 @@ export class GazeEngine {
     // Closed-eye frames are never forwarded, so calibration does not learn from them.
     for (const l of [...this.rawListeners]) l(fused);
     const mapped = this.mapping ? { ...fused, ...applyMapping(this.mapping, fused) } : fused;
-    if (isOffscreen(mapped)) {
+    if (isOffscreen(mapped, this.config.cameraPosition === "top" ? OFFSCREEN_MARGIN_BOTTOM_CAMERA_TOP : OFFSCREEN_MARGIN)) {
       // Looking away from the screen: hold the pointer instead of pinning it to the edge.
       this.holdOffscreen(raw.timestamp, eyes);
       return;
@@ -241,22 +263,43 @@ export class GazeEngine {
       return;
     }
     const px = { x: smoothed.x * width, y: smoothed.y * height };
-    if (!wasTracking) this.fixation.reset();
+    this.syncViewport(width, height);
+    if (!wasTracking) {
+      this.fixation.reset();
+      this.lock.reset();
+    }
     const fix = this.fixation.update(px, raw.timestamp);
     if (fix) {
       this.events.emit("gaze:fixation", { x: fix.x / width, y: fix.y / height, duration: fix.duration });
     }
-    this.dwell.update(px, raw.timestamp, true);
+    // The hold changes what the user sees. Dwell reads the hold anchor (the mean of the real gaze, never a
+    // snap target) while holding and the live point is inside the hold radius, and the live smoothed point
+    // otherwise, so a look away reaches dwell at once.
+    const lock = this.lock.update({
+      point: px,
+      fixating: this.fixation.isFixating,
+      centroid: this.fixation.centroid,
+      now: raw.timestamp,
+      viewport: { width, height },
+      snapTarget: (p, r) => this.dwell.nearestRegion(p, r),
+    });
+    const anchor = lock.anchor;
+    const insideHold = anchor !== null && Math.hypot(px.x - anchor.x, px.y - anchor.y) <= lock.holdRadius;
+    this.lastDwellPoint = anchor && insideHold ? anchor : px;
+    this.dwell.update(this.lastDwellPoint, raw.timestamp, true);
+    const shown = lock.holding || lock.point !== px ? { x: clamp01(lock.point.x / width), y: clamp01(lock.point.y / height) } : smoothed;
     this.state = {
       ...this.state,
       ...eyes,
       drivingEye: fusion?.driving ?? null,
       eyeConfidence: fusion?.confidence ?? null,
       eyePoints: eyeDebug,
-      gaze: smoothed,
+      gaze: shown,
       rawGaze: { x: Math.min(1, Math.max(0, compensated.x)), y: Math.min(1, Math.max(0, compensated.y)) },
       confidence: this.processor.confidence,
       isFixating: this.fixation.isFixating,
+      isHolding: lock.holding,
+      holdRadius: lock.holding ? lock.holdRadius : 0,
       dwellProgress: this.dwell.progress,
       isTracking: true,
       fps: this.fps(raw.timestamp),
@@ -278,6 +321,8 @@ export class GazeEngine {
   reset(): void {
     this.processor.reset();
     this.fixation.reset();
+    this.lock.reset();
+    this.lastDwellPoint = null;
     this.blink.reset();
     this.eyes.reset();
     this.frameTimes = [];
@@ -292,6 +337,8 @@ export class GazeEngine {
       eyePoints: null,
       confidence: 0,
       isFixating: false,
+      isHolding: false,
+      holdRadius: 0,
       isTracking: false,
       fps: 0,
     };
@@ -302,6 +349,8 @@ export class GazeEngine {
   private syncTracking(now: number): void {
     if (this.processor.isTracking || !this.state.isTracking) return;
     this.fixation.reset();
+    this.lock.reset();
+    this.lastDwellPoint = null;
     this.dwell.update(null, now, false);
     this.state = {
       ...this.state,
@@ -312,6 +361,8 @@ export class GazeEngine {
       eyePoints: null,
       confidence: 0,
       isFixating: false,
+      isHolding: false,
+      holdRadius: 0,
       isTracking: false,
       dwellProgress: this.dwell.progress,
     };
@@ -331,7 +382,7 @@ export class GazeEngine {
     const held = overGrace ? null : this.processor.hold(now);
     if (held) {
       const { width, height } = this.getViewport();
-      this.dwell.update({ x: held.x * width, y: held.y * height }, now, true);
+      this.dwell.update(this.lastDwellPoint ?? { x: held.x * width, y: held.y * height }, now, true);
     }
     this.state = { ...this.state, ...eyes, dwellProgress: this.dwell.progress, fps: this.fps(now) };
     this.notify();
@@ -366,7 +417,21 @@ export class GazeEngine {
   }
 
   private fixationRelease(): number {
-    return this.config.fixationRadius * FIXATION_RELEASE_FACTOR;
+    return this.fixationRadius() * FIXATION_RELEASE_FACTOR;
+  }
+
+  /** The fixation start radius in pixels: the configured one, or the screen-scaled automatic one when 0. */
+  private fixationRadius(): number {
+    if (this.config.fixationRadius > 0) return this.config.fixationRadius;
+    const { width, height } = this.viewport.width > 0 ? this.viewport : this.getViewport();
+    return autoFixationRadius({ width, height });
+  }
+
+  /** Re-scale the automatic fixation radius when the window size changes. */
+  private syncViewport(width: number, height: number): void {
+    if (width === this.viewport.width && height === this.viewport.height) return;
+    this.viewport = { width, height };
+    this.fixation.configure(this.fixationRadius(), this.config.fixationDuration, this.fixationRelease());
   }
 
   private publishDwell(): void {

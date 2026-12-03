@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BlinkDetector, DEFAULT_BLINK_HOLD, eyeAspectRatio } from "../src/blink/blink-detector";
+import { BlinkDetector, DEFAULT_BLINK_HOLD, eyeAspectRatio, lookDownThresholdScale } from "../src/blink/blink-detector";
 import { mesh } from "./helpers/face-mesh";
 
 describe("eyeAspectRatio", () => {
@@ -80,5 +80,24 @@ describe("BlinkDetector", () => {
     expect(s).toMatchObject({ hold: false, eyesClosed: true });
     d.reset();
     expect(d.update(0.3, 200).hold).toBe(false);
+  });
+});
+
+describe("lookDownThresholdScale", () => {
+  it("is 1 above 40% of the screen and falls to lookDownScale at the bottom edge", () => {
+    expect(lookDownThresholdScale(0.2)).toBe(1);
+    expect(lookDownThresholdScale(0.4)).toBe(1);
+    expect(lookDownThresholdScale(0.7)).toBeCloseTo(0.825);
+    expect(lookDownThresholdScale(1)).toBeCloseTo(0.65);
+    expect(lookDownThresholdScale(1, 1)).toBe(1);
+    expect(lookDownThresholdScale(null)).toBe(1);
+    expect(lookDownThresholdScale(Number.NaN)).toBe(1);
+  });
+
+  it("scales both thresholds for one frame", () => {
+    const d = new BlinkDetector({ ...DEFAULT_BLINK_HOLD, minClosedMs: 0 });
+    expect(d.update(0.14, 0, 0.65).hold).toBe(false); // 0.14 is above 0.18 * 0.65
+    expect(d.update(0.14, 10).hold).toBe(true);
+    expect(d.update(0.14, 20, Number.NaN).hold).toBe(true); // invalid scale counts as 1
   });
 });

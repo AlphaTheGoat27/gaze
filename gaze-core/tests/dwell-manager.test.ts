@@ -53,11 +53,11 @@ describe("DwellManager", () => {
   it("resets progress when gaze leaves mid-dwell and restarts from zero on re-entry", () => {
     const { dwell, complete } = setup();
     hold(dwell, INSIDE, 0, 400);
-    dwell.update(OUTSIDE, 450);
+    hold(dwell, OUTSIDE, 450, 750); // 300 ms away: longer than the 250 ms leave grace
     expect(dwell.progress.a).toBe(0);
-    hold(dwell, INSIDE, 500, 1000);
+    hold(dwell, INSIDE, 800, 1300);
     expect(complete).not.toHaveBeenCalled();
-    hold(dwell, INSIDE, 1050, 1200);
+    hold(dwell, INSIDE, 1350, 1500);
     expect(complete).toHaveBeenCalledTimes(1);
   });
 
@@ -79,9 +79,9 @@ describe("DwellManager", () => {
   it("fires again after exit, re-entry and the cooldown has passed", () => {
     const { dwell, complete } = setup();
     hold(dwell, INSIDE, 0, 700);
-    dwell.update(OUTSIDE, 750);
-    hold(dwell, INSIDE, 800, 1700); // waits out the cooldown, then dwells
-    hold(dwell, INSIDE, 1750, 2500);
+    hold(dwell, OUTSIDE, 750, 1050);
+    hold(dwell, INSIDE, 1100, 1750); // waits out the cooldown (ends at 1700), then dwells
+    hold(dwell, INSIDE, 1800, 2500);
     expect(complete).toHaveBeenCalledTimes(2);
   });
 
@@ -147,8 +147,113 @@ describe("DwellManager", () => {
     const { dwell, complete } = setup();
     dwell.configure({ cooldown: 0 });
     hold(dwell, INSIDE, 0, 700);
-    dwell.update(OUTSIDE, 750);
-    hold(dwell, INSIDE, 800, 1600);
+    hold(dwell, OUTSIDE, 750, 1050);
+    hold(dwell, INSIDE, 1100, 1900);
     expect(complete).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("DwellManager tolerance", () => {
+  const NEIGHBOUR = { id: "b", x: 200, y: 100, width: 100, height: 100 };
+
+  it("survives a 150 ms exit and completes after 800 ms of time inside", () => {
+    const { dwell, complete } = setup({ defaultDuration: 800 });
+    hold(dwell, INSIDE, 0, 400);
+    hold(dwell, OUTSIDE, 450, 550); // 150 ms away
+    expect(dwell.progress.a).toBeCloseTo(0.5);
+    hold(dwell, INSIDE, 600, 950);
+    expect(complete).not.toHaveBeenCalled();
+    dwell.update(INSIDE, 1000);
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets after a 300 ms exit", () => {
+    const { dwell, log } = setup({ defaultDuration: 800 });
+    hold(dwell, INSIDE, 0, 400);
+    hold(dwell, OUTSIDE, 450, 750);
+    expect(dwell.progress.a).toBe(0);
+    dwell.update(INSIDE, 800);
+    expect(log.filter((l) => l === "start:a")).toHaveLength(2);
+  });
+
+  it("keeps counting while gaze is 10 px outside an owned region", () => {
+    const { dwell, complete } = setup({ defaultDuration: 800 });
+    hold(dwell, INSIDE, 0, 400);
+    hold(dwell, { x: 210, y: 150 }, 450, 800);
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start a dwell from a point outside the exact bounds", () => {
+    const { dwell, log } = setup();
+    hold(dwell, { x: 210, y: 150 }, 0, 500);
+    expect(log).toEqual([]);
+  });
+
+  it("does not hand an active dwell to a neighbour on the shared edge", () => {
+    const { dwell, log } = setup({ defaultDuration: 800 });
+    dwell.registerRegion(NEIGHBOUR);
+    hold(dwell, INSIDE, 0, 300);
+    hold(dwell, { x: 210, y: 150 }, 350, 450); // inside b, within a's padding
+    hold(dwell, { x: 222, y: 150 }, 500, 550); // inside b, within a's hysteresis band
+    expect(log).not.toContain("start:b");
+    expect(dwell.progress.a).toBeGreaterThan(0.5);
+    expect(dwell.progress.b).toBe(0);
+  });
+
+  it("hands over at once on a clear move into another region", () => {
+    const { dwell, log } = setup({ defaultDuration: 800 });
+    dwell.registerRegion(NEIGHBOUR);
+    hold(dwell, INSIDE, 0, 300);
+    dwell.update({ x: 270, y: 150 }, 350);
+    expect(log).toContain("start:b");
+    expect(dwell.progress.a).toBe(0);
+  });
+
+  it("keeps the owner when gaze moves into a smaller overlapping region", () => {
+    const { dwell, log } = setup({ defaultDuration: 800 });
+    dwell.registerRegion({ id: "inner", x: 140, y: 140, width: 20, height: 20 });
+    hold(dwell, { x: 110, y: 110 }, 0, 300);
+    hold(dwell, INSIDE, 350, 500);
+    expect(log).not.toContain("start:inner");
+    expect(dwell.progress.a).toBeCloseTo(500 / 800);
+  });
+
+  it("fires once, stays latched through a short exit, and fires again only after a real exit and the cooldown", () => {
+    const { dwell, complete } = setup({ defaultDuration: 800 });
+    hold(dwell, INSIDE, 0, 800);
+    expect(complete).toHaveBeenCalledTimes(1);
+    hold(dwell, OUTSIDE, 850, 950); // short: still latched
+    hold(dwell, INSIDE, 1000, 3000);
+    expect(complete).toHaveBeenCalledTimes(1);
+    hold(dwell, OUTSIDE, 3050, 3400); // real exit
+    hold(dwell, INSIDE, 3450, 4250);
+    expect(complete).toHaveBeenCalledTimes(2);
+  });
+
+  it("honours hitPadding and leaveGraceMs from configure()", () => {
+    const { dwell } = setup({ defaultDuration: 800 });
+    dwell.configure({ hitPadding: 0, leaveGraceMs: 0 });
+    hold(dwell, INSIDE, 0, 400);
+    dwell.update({ x: 205, y: 150 }, 450);
+    expect(dwell.progress.a).toBe(0);
+  });
+
+  it("finds the nearest region centre within a radius", () => {
+    const { dwell } = setup();
+    dwell.registerRegion(NEIGHBOUR);
+    expect(dwell.nearestRegion({ x: 160, y: 150 }, 48)).toEqual({ id: "a", x: 150, y: 150 });
+    expect(dwell.nearestRegion({ x: 240, y: 150 }, 48)).toEqual({ id: "b", x: 250, y: 150 });
+    expect(dwell.nearestRegion({ x: 200, y: 300 }, 48)).toBeNull();
+  });
+
+  it("drops the owner when its region is removed or replaced", () => {
+    const { dwell, log } = setup({ defaultDuration: 800 });
+    hold(dwell, INSIDE, 0, 300);
+    dwell.registerRegion(REGION);
+    dwell.update(INSIDE, 350);
+    expect(log.filter((l) => l === "start:a")).toHaveLength(2);
+    dwell.unregisterRegion("a");
+    dwell.update(INSIDE, 400);
+    expect(dwell.progress).toEqual({});
   });
 });

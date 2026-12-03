@@ -8,17 +8,18 @@ import type {
   CalibrationQuality,
   CalibrationResult,
   CalibrationStatus,
+  CameraPosition,
   GazePoint,
   RawGazePoint,
 } from "../types";
 import {
   applyMapping,
   defaultCalibrationGrid,
-  fitAffine,
   scoreCalibration,
-  type AffineMapping,
+  type CalibrationMapping,
   type CalibrationPointData,
 } from "./calibration-math";
+import { fitCalibration } from "./calibration-fit";
 
 export interface CalibrationEventMap {
   "calibration:start": { totalPoints: number };
@@ -97,6 +98,8 @@ export interface CalibrationOptions {
   diagnostics?: DiagnosticSink;
   wait?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** Where the camera sits. Chooses how strictly a curved (second-order) fit must beat the affine fit. Default "top". */
+  cameraPosition?: () => CameraPosition;
 }
 
 export class CalibrationFailedError extends Error {
@@ -146,7 +149,7 @@ export class CalibrationManager {
   readonly events = new TypedEmitter<CalibrationEventMap>();
   private state: CalibrationUiState;
   private readonly listeners = new Set<() => void>();
-  private currentMapping: AffineMapping | null = null;
+  private currentMapping: CalibrationMapping | null = null;
   private samples: GazePoint[] = [];
   private samplePoses: Array<HeadPose | undefined> = [];
   private fitSamples: HeadFitSample[] = [];
@@ -155,6 +158,7 @@ export class CalibrationManager {
   private runId = 0;
   private running: Promise<CalibrationResult> | null = null;
   private readonly grid: GazePoint[];
+  private readonly cameraPosition: () => CameraPosition;
   private readonly settleMs: number;
   private readonly sampleMs: number;
   private readonly minSamples: number;
@@ -177,6 +181,7 @@ export class CalibrationManager {
 
   constructor(options: CalibrationOptions = {}) {
     this.grid = options.grid ?? defaultCalibrationGrid();
+    this.cameraPosition = options.cameraPosition ?? (() => "top");
     this.settleMs = Math.max(0, options.settleMs ?? 400);
     this.sampleMs = options.pointDurationMs !== undefined ? Math.max(100, options.pointDurationMs - this.settleMs) : (options.sampleMs ?? 1600);
     this.minSamples = options.minSamplesPerPoint ?? 5;
@@ -205,7 +210,7 @@ export class CalibrationManager {
   }
 
   /** Fitted correction, null until a run finishes with a usable fit. */
-  get mapping(): AffineMapping | null {
+  get mapping(): CalibrationMapping | null {
     return this.currentMapping;
   }
 
@@ -447,8 +452,8 @@ export class CalibrationManager {
       result = { quality: "poor", timestamp: this.now() };
       this.sink?.("calibration", "too few dots with samples for a fit", `${collected.length} of ${this.grid.length}`);
     } else {
-      const pairs = collected.flatMap((p) => p.samples.map((s) => ({ from: s, to: p.target })));
-      const fit = fitAffine(pairs);
+
+      const fit = fitCalibration(collected, this.cameraPosition())?.mapping ?? null;
       const score = scoreCalibration(collected, fit ?? undefined);
       result = { quality: score.quality, timestamp: this.now(), score: score.score };
       // A poor fit is not applied: it would make tracking worse than the uncorrected estimator.

@@ -47,8 +47,8 @@ Each application configures its dwell duration through Gaze Core's `GazeProcesso
 
 | Application | Duration |
 |---|---|
-| FIND | 700 ms (default) |
-| JUDGE | 2 000 ms (fixed) |
+| FIND | 800 ms (default) |
+| JUDGE | 800 ms (default; the user decided 800 ms for every app) |
 | FLIGHT | N/A — uses continuous gaze direction, not dwell |
 
 FLIGHT does not use dwell selection. It reads `gaze:move` events to derive heading offsets. It must not set a dwell duration that could accidentally interfere with its flight controller.

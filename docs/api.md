@@ -31,6 +31,16 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 
 > **Calibration without a face gate (behaviour change, additive API).** The first calibration dot now shows as soon as the camera stream is active. The face check that showed "We can't see your face" is off by default and only runs with `GazeRuntimeOptions.requireFace: true`. Calibration trains the estimator on a timer while a dot has no samples, so the first run works (before, WebGazer made no predictions until something trained it, so the first run got no samples and only a second run worked). A dot with too few samples gets more time and is then skipped instead of failing the run. `CalibrationOptions` gains `pointDurationMs`, `maxExtraMsPerPoint` and `trainWithoutSamples`; the defaults are now 400 ms settle and 1 600 ms sampling (2 000 ms per dot). `CalibrationUiState` gains an optional `pointDurationMs`, and the overlay shows a countdown ring. `CalibrationPhase` gains `"loading-model"` (only with `requireFace`). `GazeState.faceDetected` now follows FaceMesh landmarks as well as predictions. Off-screen gaze (more than 0.1 screen widths outside) holds the pointer instead of pinning it to the edge. Nothing was removed or renamed.
 
+> **Lock-on, dwell tolerance and camera above the screen (additions only).** Built on the existing pipeline; nothing was removed or renamed.
+> - The default `dwellDuration` is now **800 ms** (was 700), for every app.
+> - **Pointer hold.** While you stare, the shown pointer (`GazeState.gaze`) eases onto a stable anchor and stays there through small eye movements; a clear look away frees it with an 80 ms ease. Near a registered dwell region it snaps onto the region centre. See "Pointer hold" below. `gaze:move` payloads are unchanged, so FLIGHT steering is not affected.
+> - **Dwell tolerance.** A dwell in progress survives gaze up to `hitPadding` (16 px) outside its region and excursions up to `leaveGraceMs` (250 ms); time outside is not counted. A neighbouring region cannot take an active dwell over at the shared edge. Cooldown and "no double fire" are unchanged.
+> - **Camera above the screen.** `cameraPosition` (default `"top"`): calibration may use a second-order fit that bends along y, kept only when it beats the affine fit on leave-one-dot-out error; the grid's outer dots move to 8 % and 92 %; looking at the bottom of the screen is not read as closed eyes; a bottom overshoot up to 0.2 screen heights still moves the pointer.
+> - **Screen-scaled fixation radius.** `fixationRadius` now defaults to 0, meaning max(30 px, 3 % of the shorter screen side).
+> - `GazeProcessorConfig` gains `holdPointer`, `holdStrength`, `snapToObjects`, `cameraPosition`, `hitPadding`, `leaveGraceMs`. `GazeState` gains `isHolding`, `holdRadius`. `GazeTuningSettings` gains `holdPointer`, `holdStrength`, `snapToObjects` (same `"gaze:tuning"` key; old saves load with the defaults). `BlinkHoldConfig` gains optional `lookDownScale`. `CalibrationOptions` gains optional `cameraPosition`. `GAZE_CONFIG_LIMITS` gains `holdStrength`, `fixationRadius`, `hitPadding`, `leaveGraceMs`. `FAST_SMOOTHING_CONFIG` (test-utils) adds `holdPointer: false`.
+> - New exports: `GazeLock`, `DEFAULT_GAZE_LOCK`, `HOLD_RADIUS_RANGE`, `SACCADE_RELEASE_FACTOR`, `holdRadiusFor`, `autoFixationRadius`, `fitPolynomial`, `fitCalibration`, `leaveOneOutError`, `POLYNOMIAL_MIN_DOTS`, `POLYNOMIAL_MIN_GAIN`, `applyMapping`, `fitAffine`, `defaultCalibrationGrid`, `DEFAULT_HIT_PADDING`, `DEFAULT_LEAVE_GRACE_MS`, `lookDownThresholdScale`, `CAMERA_POSITIONS`, `isCameraPosition`, and the types `CameraPosition`, `GazeLockConfig`, `GazeLockInput`, `GazeLockOutput`, `CalibrationFit`, `AffineMapping`, `PolynomialMapping`, `CalibrationMapping`, `CalibrationPointData`.
+> - Source-compatibility note: the new `GazeProcessorConfig`, `GazeState` and `GazeTuningSettings` fields are required. Code that builds a complete object of one of these types by hand needs them. No application does.
+
 ---
 
 ## Exports at a glance
@@ -64,7 +74,13 @@ Never import from `@gaze/core/src/...` or `@gaze/core/dist/...`.
 | `sanitizeGazeConfig`, `GAZE_CONFIG_LIMITS` | function, const | Clamp smoothing values into their valid ranges and reject an unknown `eyeMode` |
 | `EyeFusion`, `DEFAULT_EYE_FUSION` | class, const | The pure fusion stage that turns the two eye estimates into one point. Usable on its own and in tests |
 | `EYE_MODES`, `isEyeMode`, `EYE_MODE_OPTIONS` | const, function, const | The four eye modes, a type guard, and the panel's labels |
-| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `EyeMode`, `EyeSide`, `EyeSample`, `DrivingEye`, `EyeFusionConfig`, `EyeFusionResult`, `BlinkHoldConfig`, `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CalibrationPhase`, `CalibrationFailure`, `CalibrationFailureCode`, `CameraError`, `CameraErrorCode`, `DiagnosticEntry`, `DiagnosticSource`, `Diagnostics`, `NoticeBannerProps`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
+| `GazeLock`, `DEFAULT_GAZE_LOCK`, `HOLD_RADIUS_RANGE`, `SACCADE_RELEASE_FACTOR`, `holdRadiusFor`, `autoFixationRadius` | class, consts, functions | The pure pointer-hold stage the engine uses, and the screen-scaled radii. Usable on its own and in tests |
+| `fitCalibration`, `fitPolynomial`, `leaveOneOutError`, `POLYNOMIAL_MIN_DOTS`, `POLYNOMIAL_MIN_GAIN` | functions, consts | Calibration fit selection: affine or second-order, guarded by leave-one-dot-out error |
+| `applyMapping`, `fitAffine`, `defaultCalibrationGrid` | functions | Apply a calibration mapping, the affine least-squares fit, and the 9-dot grid |
+| `DEFAULT_HIT_PADDING`, `DEFAULT_LEAVE_GRACE_MS` | consts | Dwell tolerance defaults (16 px, 250 ms) |
+| `lookDownThresholdScale` | function | Closed-eye threshold scale for a pointer height with the camera above the screen |
+| `CAMERA_POSITIONS`, `isCameraPosition` | const, function | The three camera positions and a type guard |
+| Types | | `GazeState`, `GazeEvent`, `GazeEventPayload`, `GazeEventHandler`, `GazePoint`, `RawGazePoint`, `GazeInputSource`, `GazeProcessorConfig`, `EyeMode`, `EyeSide`, `EyeSample`, `DrivingEye`, `EyeFusionConfig`, `EyeFusionResult`, `BlinkHoldConfig`, `GazeTuningSettings`, `GazeTuningStorage`, `GazeTuning`, `UseGazeTuningOptions`, `GazeTuningPanelProps`, `CameraPosition`, `GazeLockConfig`, `GazeLockInput`, `GazeLockOutput`, `CalibrationFit`, `AffineMapping`, `PolynomialMapping`, `CalibrationMapping`, `CalibrationPointData`, `DwellRegion`, `DwellOptions`, `DwellState`, `CalibrationResult`, `CalibrationQuality`, `CalibrationStatus`, `CalibrationUiState`, `CalibrationPhase`, `CalibrationFailure`, `CalibrationFailureCode`, `CameraError`, `CameraErrorCode`, `DiagnosticEntry`, `DiagnosticSource`, `Diagnostics`, `NoticeBannerProps`, `CameraStatus`, `CalibrationControls`, `GazeControls`, `GazeEventSubscriber`, `GazeProviderProps`, `CalibrationOverlayProps`, `HeadPose`, `HeadPoseDelta`, `HeadStatus`, `HeadCompensationConfig`, `HeadGains`, `RecenterOptions`, `RecenterResult` |
 
 ---
 
@@ -95,7 +111,7 @@ The camera is not requested on mount unless `autoStart` is true, because browser
 import { GazeProvider } from "@gaze/core";
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  return <GazeProvider config={{ dwellDuration: 700 }}>{children}</GazeProvider>;
+  return <GazeProvider config={{ dwellDuration: 800 }}>{children}</GazeProvider>;
 }
 ```
 
@@ -115,6 +131,8 @@ interface GazeState {
   gaze: { x: number; y: number } | null; // normalized 0-1, null when tracking is lost
   confidence: number;                    // 0-1
   isFixating: boolean;
+  isHolding: boolean;                    // the pointer is held on a fixation anchor (gaze is the anchor, or a snapped region centre). false when holdPointer is off
+  holdRadius: number;                    // pixels the eyes may wander before the hold lets go; 0 when not holding (debug views)
   rawGaze: { x: number; y: number } | null; // calibrated, head-compensated gaze before smoothing (debug views)
   eyesClosed: boolean;                   // eyes closed for at least blinkHold.minClosedMs, face still visible
   eyeOpenness: number | null;            // latest eye aspect ratio, null without a face mesh (mouse, mock)
@@ -303,7 +321,7 @@ Set the timings through the provider:
 <GazeProvider runtimeOptions={{ calibration: { pointDurationMs: 3000, settleMs: 600 } }}>
 ```
 
-`calibration` takes `CalibrationOptions`: `pointDurationMs` (total time per dot, including settle), `settleMs`, `sampleMs` (sampling time, ignored when `pointDurationMs` is set), `minSamplesPerPoint` (default 5), `maxExtraMsPerPoint` (extra time for a dot with too few samples, runtime default 10 000; 0 fails the run at that dot instead), `trainWithoutSamples` (runtime default: on when a camera is used), `grid` and `pollMs`. In mouse mode `start()` resolves with `"good"` right away and shows no overlay. `reset()` cancels a running calibration quietly and goes back to `"idle"`; its `start()` promise rejects with `CalibrationFailedError("Calibration cancelled")`. `cancel()` does the same but ends as `"failed"` with code `"cancelled"`.
+`calibration` takes `CalibrationOptions`: `pointDurationMs` (total time per dot, including settle), `settleMs`, `sampleMs` (sampling time, ignored when `pointDurationMs` is set), `minSamplesPerPoint` (default 5), `maxExtraMsPerPoint` (extra time for a dot with too few samples, runtime default 10 000; 0 fails the run at that dot instead), `trainWithoutSamples` (runtime default: on when a camera is used), `grid`, `pollMs` and `cameraPosition` (a function returning the `CameraPosition`; the runtime passes the engine's `config.cameraPosition`). In mouse mode `start()` resolves with `"good"` right away and shows no overlay. `reset()` cancels a running calibration quietly and goes back to `"idle"`; its `start()` promise rejects with `CalibrationFailedError("Calibration cancelled")`. `cancel()` does the same but ends as `"failed"` with code `"cancelled"`.
 
 ---
 
@@ -334,16 +352,22 @@ interface DwellState {
 }
 ```
 
-Behaviour: progress resets when gaze leaves a region. A completed region does not fire again until gaze leaves and re-enters and the cooldown has passed. When regions overlap, the smallest one wins. Progress pauses while tracking is lost.
+Behaviour: a dwell starts when gaze enters a region's exact bounds. When regions overlap, the smallest one containing the point wins. Once a region owns a dwell it is tolerant:
 
-**Usage in FIND:**
+- **Hit padding.** Gaze up to `hitPadding` (default 16 px) outside the owner still counts as inside.
+- **Leave grace.** Gaze further out pauses the timer for up to `leaveGraceMs` (default 250 ms). Coming back resumes it; time outside is never counted, so completion still needs the full dwell duration inside. Past the grace, progress resets.
+- **Owner hysteresis.** While gaze is within 1.5 x `hitPadding` (24 px) of the owner, a neighbouring or smaller overlapping region cannot take the dwell over. A clear move into another region hands over at once.
+
+A completed region does not fire again until gaze has really left it (past the grace) and the cooldown has passed. Progress pauses while tracking is lost. While the pointer hold is active, dwell reads the hold anchor (the mean of the real gaze, never a snapped region centre) as long as the live point is inside the hold radius, so the dwell follows what the user sees.
+
+**Usage in FIND and JUDGE (800 ms is the default for every app, so `dwellDuration` can be left out):**
 ```typescript
-const { progress, completedRegionId } = useDwell(sceneObjects.map((obj) => ({ id: obj.id, ...obj.region, dwellDuration: 700 })));
+const { progress, completedRegionId } = useDwell(sceneObjects.map((obj) => ({ id: obj.id, ...obj.region })));
 ```
 
-**Usage in JUDGE:**
+**Per-region override, if an app ever needs one:**
 ```typescript
-const { progress, completedRegionId } = useDwell(dangerObjects.map((obj) => ({ id: obj.id, ...obj.region, dwellDuration: 2000 })));
+const { progress } = useDwell(objects.map((obj) => ({ id: obj.id, ...obj.region, dwellDuration: 800 })));
 ```
 
 ---
@@ -399,16 +423,25 @@ interface GazeProcessorConfig {
   dCutoff: number;           // Hz, cutoff of the speed estimate, default 1. Clamped to 0.1..5
   medianWindow: number;      // samples in the spike-rejecting median, default 5 (1 = off). Rounded, clamped to 1..15
   holdConfidence: number;    // samples under this (but over minConfidence) hold the position, default 0.2. Clamped to 0..1
-  fixationRadius: number;    // pixels, default 40 (a started fixation ends at 1.5x this)
+  fixationRadius: number;    // pixels; default 0 = automatic: max(30, 3% of the shorter screen side), 30 px at 1280x800, about 43 px at 2560x1440. A started fixation ends at 1.5x this. Clamped to 0..400
   fixationDuration: number;  // ms, default 150
-  dwellDuration: number;     // ms, default 700
+  dwellDuration: number;     // ms, default 800
   trackingTimeout: number;   // ms without a valid sample before gaze:lost, default 500
   minConfidence: number;     // samples below this confidence are ignored, default 0.1
   eyeMode: EyeMode;          // which eye drives the pointer, default "auto". Changes live, no recalibration. Unknown values become "auto"
+  holdPointer: boolean;      // hold the shown pointer still while you stare, default true. Live
+  holdStrength: number;      // 0 (light) to 1 (strong): hold radius 6% to 16% of the shorter screen side, default 0.5 (11%, 88 px at 1280x800). Clamped to 0..1
+  snapToObjects: boolean;    // while held, snap the pointer onto a nearby registered dwell region's centre, default true
+  cameraPosition: CameraPosition; // "top" (default) | "bottom" | "unknown". See "Camera above the screen"
+  hitPadding: number;        // pixels a dwell in progress tolerates outside its region, default 16. Clamped to 0..200
+  leaveGraceMs: number;      // ms a dwell in progress survives outside its region, default 250. Clamped to 0..2000
 }
+type CameraPosition = "top" | "bottom" | "unknown";
 
-const GAZE_CONFIG_LIMITS: { minCutoff, beta, dCutoff, medianWindow, holdConfidence }; // each { min, max }
-function sanitizeGazeConfig(config: GazeProcessorConfig): GazeProcessorConfig; // clamps; NaN/Infinity -> default
+const GAZE_CONFIG_LIMITS: { minCutoff, beta, dCutoff, medianWindow, holdConfidence, holdStrength, fixationRadius, hitPadding, leaveGraceMs }; // each { min, max }
+const CAMERA_POSITIONS: readonly CameraPosition[]; // ["top", "bottom", "unknown"]
+function isCameraPosition(value: unknown): value is CameraPosition;
+function sanitizeGazeConfig(config: GazeProcessorConfig): GazeProcessorConfig; // clamps; NaN/Infinity -> default; wrong booleans and unknown camera positions -> default
 ```
 
 **Eye selection.** `eyeMode` chooses which eye the pointer follows: `"auto"` (default) weights the more reliable eye and sticks with it unless the other is clearly better for a while, `"both"` is a reliability-weighted blend, `"left"` and `"right"` follow that eye only (the user's own left and right, not the camera image's). Change it with `useGazeControls().configure({ eyeMode: "left" })` or, for end users, the "Eye to follow" choice in `GazeTuningPanel`. In `"auto"` and `"both"` the output never drops out when the eyes disagree: it follows the more reliable eye. With a mouse input, or a WebGazer that cannot take extra regressions, there are no per-eye estimates and `eyeMode` has no effect.
@@ -419,7 +452,7 @@ function sanitizeGazeConfig(config: GazeProcessorConfig): GazeProcessorConfig; /
 
 ## User tuning: `GazeTuningPanel` and `useGazeTuning()`
 
-A collapsible side panel that lets each user adjust how the pointer feels. Changes apply live, with no recalibration. They are saved in `localStorage` under `"gaze:tuning"` and restored when the page loads. Only the six numbers, booleans and eye-mode choice in `GazeTuningSettings` are stored, never camera data. Render it anywhere inside `GazeProvider`. It sits at z-index 40: above the gaze cursor (30), below the calibration overlay (50). Every control is a native `<input>` with a `<label>`, so it works with the keyboard (Tab, arrow keys, Home and End) and screen readers. Every target is at least 48 px (3rem) tall.
+A collapsible side panel that lets each user adjust how the pointer feels. Changes apply live, with no recalibration. They are saved in `localStorage` under `"gaze:tuning"` and restored when the page loads. Only the nine numbers, booleans and eye-mode choice in `GazeTuningSettings` are stored, never camera data. Render it anywhere inside `GazeProvider`. It sits at z-index 40: above the gaze cursor (30), below the calibration overlay (50). Every control is a native `<input>` with a `<label>`, so it works with the keyboard (Tab, arrow keys, Home and End) and screen readers. Every target is at least 48 px (3rem) tall.
 
 | Panel label | Setting | Slider direction | Helper text (shortened) |
 |---|---|---|---|
@@ -428,6 +461,9 @@ A collapsible side panel that lets each user adjust how the pointer feels. Chang
 | Eye to follow | `eyeMode` | radio group: "Automatic (best eye)", "Both eyes", "Left eye only", "Right eye only" | If the pointer is hard to control, try following just one eye. Applies right away |
 | Hold pointer when eyes close | `blinkHold` | checkbox | Keeps the pointer where you last looked during a blink |
 | Follow head movement | `headCompensation` | checkbox | Corrects for small head movements after calibration |
+| Locking on > Hold the pointer still when I stare | `holdPointer` | checkbox | When you look at one thing, the pointer settles and stays put, even while your eyes make small movements |
+| Locking on > Hold strength | `holdStrength` (0 to 1) | left "Light", right "Strong". Linear: position / 100 | How far your eyes can wander around an object before the pointer lets go |
+| Locking on > Snap to objects | `snapToObjects` | checkbox | While the pointer is held near something you can select, it moves onto the middle of it |
 | Advanced > Movement detection | `dCutoff` (Hz) | left "Calmer", right "Quicker" | How fast the pointer notices that you started or stopped moving |
 
 Each slider runs 0 to 100 and shows its position next to the label. The technical name and value (for example `minCutoff 0.40 Hz`) appear as small secondary text and as the slider tooltip. The scales are logarithmic and centred on the defaults, so every slider starts at 50:
@@ -437,6 +473,7 @@ Each slider runs 0 to 100 and shows its position next to the label. The technica
 | Steadiness | `minCutoff` 1.6 Hz | 0.4 Hz | 0.1 Hz |
 | Catch-up speed | `beta` 0.15 | 1.5 | 15 |
 | Movement detection | `dCutoff` 0.2 Hz | 1 Hz | 5 Hz |
+| Hold strength | `holdStrength` 0 (hold radius 6% of the shorter side) | 0.5 (11%) | 1 (16%) |
 
 "Reset to defaults" restores `DEFAULT_GAZE_TUNING` and deletes the saved copy. It is disabled while everything is already at the defaults.
 
@@ -458,8 +495,11 @@ interface GazeTuningSettings {
   blinkHold: boolean;
   headCompensation: boolean;
   eyeMode: EyeMode;         // "auto" | "both" | "left" | "right"
+  holdPointer: boolean;     // "Hold the pointer still when I stare"
+  holdStrength: number;     // 0 (Light) to 1 (Strong)
+  snapToObjects: boolean;   // "Snap to objects"
 }
-const DEFAULT_GAZE_TUNING: Readonly<GazeTuningSettings>; // { minCutoff: 0.4, beta: 1.5, dCutoff: 1, blinkHold: true, headCompensation: true, eyeMode: "auto" }
+const DEFAULT_GAZE_TUNING: Readonly<GazeTuningSettings>; // { minCutoff: 0.4, beta: 1.5, dCutoff: 1, blinkHold: true, headCompensation: true, eyeMode: "auto", holdPointer: true, holdStrength: 0.5, snapToObjects: true }
 const GAZE_TUNING_STORAGE_KEY = "gaze:tuning";
 type GazeTuningStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -492,7 +532,84 @@ function saveGazeTuning(settings: GazeTuningSettings, storage?: GazeTuningStorag
 function clearGazeTuning(storage?: GazeTuningStorage | null): void;
 ```
 
-An app that wants its own UI can call `useGazeTuning()` and build controls from the mapping functions. Saved settings are restored once per `GazeProvider` runtime, the first time the hook mounts, so the restore cannot undo later changes. Values in `localStorage` override the app's `config` for the five tuning settings. An app that must force a value should call `configure` after mount or pass `persist={false}`.
+An app that wants its own UI can call `useGazeTuning()` and build controls from the mapping functions. Saved settings are restored once per `GazeProvider` runtime, the first time the hook mounts, so the restore cannot undo later changes. Values in `localStorage` override the app's `config` for the tuning settings. An app that must force a value should call `configure` after mount or pass `persist={false}`.
+
+---
+
+## Pointer hold
+
+Smoothing removes fast jitter, but a webcam estimate also wanders slowly, and that wander passes through any low-pass filter. So a user who stares at an object sees the pointer creep around it. The pointer hold fixes what the user sees. It is on by default (`holdPointer: true`) and runs after the One Euro filter, on the same fixation detector that emits `gaze:fixation`.
+
+- **Engage.** When a fixation is recognised (gaze within `fixationRadius` for `fixationDuration`, 150 ms), `GazeState.gaze` eases over 120 ms onto an anchor: the fixation's mean. `isHolding` turns true.
+- **Hold.** The anchor is a running mean of the gaze inside the hold radius that becomes an exponential average with a 5 % floor per sample (about 0.7 s at 30 fps). It settles on where the user really looks, and small eye movements around an object (micro-saccades, scanning) do not move the pointer. The hold radius is `holdStrength` scaled to the screen: 6 % to 16 % of the shorter side, 88 px at 1280x800 with the default 0.5. Engaging needs the small fixation radius and releasing needs the larger hold radius, which gives the hysteresis.
+- **Release.** Two consecutive samples beyond 1.5 hold radii (a clear saccade) release at once, and so does gaze that stays outside the hold radius for 120 ms (a slow drift). One outlier sample never releases. The pointer then eases to the live point over 80 ms, so it does not jump. A new fixation must begin before the hold engages again.
+- **Snap to objects.** With `snapToObjects` (default true), while held, a registered dwell region whose centre is within 48 px of the anchor attracts the pointer to that centre (eased). The anchor itself is not moved.
+- **Dwell** reads the anchor (never a snap target) while holding and the live point is inside the hold radius, and the live point otherwise.
+- **Not changed:** `gaze:move` payloads (FLIGHT steers from them), `rawGaze`, smoothing, calibration timing.
+
+```typescript
+class GazeLock {
+  constructor(config?: Partial<GazeLockConfig>);
+  readonly settings: GazeLockConfig;
+  readonly isHolding: boolean;
+  configure(partial: Partial<GazeLockConfig>): void;
+  reset(): void;
+  update(input: GazeLockInput): GazeLockOutput;
+}
+interface GazeLockConfig {
+  enabled: boolean;          // default true
+  strength: number;          // 0..1, default 0.5
+  snap: boolean;             // default true
+  snapRadius: number;        // px, default 48
+  releaseConfirmMs: number;  // default 120
+  engageEaseMs: number;      // default 120
+  releaseEaseMs: number;     // default 80
+}
+interface GazeLockInput {
+  point: GazePoint;          // smoothed gaze, px
+  fixating: boolean;
+  centroid: GazePoint | null; // fixation mean, px
+  now: number;
+  viewport: { width: number; height: number };
+  snapTarget?: (point: GazePoint, radius: number) => GazePoint | null;
+}
+interface GazeLockOutput { point: GazePoint; holding: boolean; anchor: GazePoint | null; holdRadius: number }
+const DEFAULT_GAZE_LOCK: Readonly<GazeLockConfig>;
+const HOLD_RADIUS_RANGE: { min: 0.06; max: 0.16 };   // fraction of the shorter screen side
+const SACCADE_RELEASE_FACTOR: 1.5;
+function holdRadiusFor(strength: number, viewport: { width: number; height: number }): number; // px, at least 24
+function autoFixationRadius(viewport: { width: number; height: number }): number;              // max(30, 3% of the shorter side)
+```
+
+The engine feeds `GazeLock` for you. Apps only set `holdPointer`, `holdStrength` and `snapToObjects` (or let users change them in `GazeTuningPanel`). The values are engineering defaults tested against scripted noise. They have not been verified on hardware.
+
+---
+
+## Camera above the screen
+
+`cameraPosition` defaults to `"top"`, the usual laptop webcam. It changes three things:
+
+- **Calibration fit.** After the 9 dots, `fitCalibration` fits the usual affine map and, when at least 7 dots have samples, a second-order map (terms 1, x, y, x*y, y*y, small ridge on the curved terms) that can bend along y, where a camera above the screen is least accurate. It computes each fit's leave-one-dot-out error and keeps the polynomial only when that error is at least 10 % lower than the affine one (20 % with `"unknown"`). Otherwise, or when the polynomial system is singular, it keeps the affine fit. A `"poor"` fit is still not applied. The grid's outer dots sit at 8 % and 92 % of the screen. Each dot still takes 2 s.
+- **Looking down is not closing the eyes.** Looking at the bottom of the screen lowers the upper lids, and the eye aspect ratio drops. With `"top"`, both closed-eye thresholds scale down linearly from 40 % of the screen height to `lookDownScale` (0.65) at the bottom edge, so 0.18 becomes about 0.12 there. A real blink (about 0.05) is still detected.
+- **Bottom overshoot.** A calibrated point up to 0.2 screen heights below the screen still moves the pointer (clamped to the edge) instead of counting as looking away (0.1 on the other edges).
+
+```typescript
+interface PolynomialMapping { kind: "poly2"; wx: number[]; wy: number[] }   // weights for [1, x, y, x*y, y*y]
+interface AffineMapping { ax: number; bx: number; cx: number; ay: number; by: number; cy: number }
+type CalibrationMapping = AffineMapping | PolynomialMapping;
+interface CalibrationPointData { target: GazePoint; samples: GazePoint[] }
+interface CalibrationFit { mapping: CalibrationMapping; kind: "affine" | "poly2"; affineError: number; polynomialError: number }
+function fitCalibration(points: CalibrationPointData[], cameraPosition?: CameraPosition): CalibrationFit | null;
+function fitPolynomial(pairs: Array<{ from: GazePoint; to: GazePoint }>): PolynomialMapping | null;
+function fitAffine(pairs: Array<{ from: GazePoint; to: GazePoint }>): AffineMapping | null;
+function leaveOneOutError(points: CalibrationPointData[], fit: (pairs) => CalibrationMapping | null): number;
+function applyMapping(m: CalibrationMapping, p: GazePoint): GazePoint; // clamped to 0..1
+function defaultCalibrationGrid(): GazePoint[];                        // 3x3 at 0.08 / 0.5 / 0.92
+const POLYNOMIAL_MIN_DOTS = 7;
+const POLYNOMIAL_MIN_GAIN = 0.1;
+```
+
+The polynomial was checked against a synthetic camera-above bias (`y_raw = y - 0.06 sin(pi y)`), where it cut the error to below 70 % of the affine fit. Whether it helps on a given webcam has not been verified on hardware.
 
 ---
 
@@ -544,13 +661,15 @@ interface BlinkHoldConfig {
   minClosedMs: number;       // ms of closure before GazeState.eyesClosed turns true, default 60
   reopenSkipSamples: number; // frames still held after reopening, default 2
   graceMs: number;           // longest closure the hold covers, default 1000
+  lookDownScale?: number;    // camera above the screen: both thresholds scale down to this at the bottom edge, default 0.65 (1 = off)
 }
+function lookDownThresholdScale(y: number | null | undefined, lookDownScale?: number): number; // 1 above 40% of the height, then linear to lookDownScale at the bottom
 ```
 
 Behaviour:
 
-- **Closure up to `graceMs`.** The pointer stays still, `isTracking` stays true, and an in-progress dwell keeps counting. A 300 ms blink does not delay a 700 ms (FIND) or 2 000 ms (JUDGE) dwell.
-- **Closure longer than `graceMs`.** `gaze:lost` fires and in-progress dwell progress resets to 0, whatever `dwellTrackingLoss` says. This way a long eye closure never counts toward JUDGE's 2 000 ms. Reopening restores tracking at once.
+- **Closure up to `graceMs`.** The pointer stays still, `isTracking` stays true, and an in-progress dwell keeps counting. A 300 ms blink does not delay an 800 ms dwell.
+- **Closure longer than `graceMs`.** `gaze:lost` fires and in-progress dwell progress resets to 0, whatever `dwellTrackingLoss` says. This way a long eye closure never counts toward a dwell. Reopening restores tracking at once.
 - **Face lost** (no samples). Unchanged: `gaze:lost` fires `trackingTimeout` (500 ms) after the last sample, even mid-blink.
 - Closed-eye frames are not passed to calibration.
 - Mouse input and scripts without `eyeOpenness` never trigger the hold.
@@ -707,10 +826,10 @@ function emitGazeScript(script: MockGazeScript[], target?: MockGazeEstimator): v
 class MockGazeEstimator { /* ... */ }
 ```
 
-`MockGazeProvider` reports `cameraStatus: "active"` and `calibrationStatus: "complete"` with quality `"good"`. It never touches a camera. The default smoothing runs on scripted gaze too. A held point comes out unchanged, but a jump takes a few samples to arrive. Pass `config={FAST_SMOOTHING_CONFIG}` (from `@gaze/core/test-utils`) when a test needs each step to arrive within about one sample. It turns off the median and raises the One Euro cutoffs, so the first sample after a jump covers over 90 percent of it at 30 to 100 ms steps. Assert with `toBeCloseTo`, not exact equality, unless the point is held.
+`MockGazeProvider` reports `cameraStatus: "active"` and `calibrationStatus: "complete"` with quality `"good"`. It never touches a camera. The default smoothing runs on scripted gaze too. A held point comes out unchanged, but a jump takes a few samples to arrive. Pass `config={FAST_SMOOTHING_CONFIG}` (from `@gaze/core/test-utils`) when a test needs each step to arrive within about one sample. It turns off the median and the pointer hold and raises the One Euro cutoffs, so the first sample after a jump covers over 90 percent of it at 30 to 100 ms steps. Assert with `toBeCloseTo`, not exact equality, unless the point is held.
 
 ```typescript
-const FAST_SMOOTHING_CONFIG: { medianWindow: 1; minCutoff: 3; beta: 20; dCutoff: 5 };
+const FAST_SMOOTHING_CONFIG: { medianWindow: 1; minCutoff: 3; beta: 20; dCutoff: 5; holdPointer: false };
 ```
 
 ```tsx

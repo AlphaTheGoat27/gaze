@@ -123,6 +123,7 @@ export class GazeRuntime {
       trainWithoutSamples: this.useCamera,
       // A dot that gets too few samples stays longer and is then skipped; calibration never blocks on it.
       maxExtraMsPerPoint: 10000,
+      cameraPosition: () => this.engine.getConfig().cameraPosition,
       ...options.calibration,
       modelReady: requireFace ? () => this.faceModelReady() : undefined,
       train: (t) => this.estimator?.train?.(t.x, t.y),

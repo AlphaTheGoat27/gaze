@@ -133,8 +133,9 @@ describe("GazeEngine", () => {
     e.events.on("gaze:dwell-complete", complete);
     e.registerRegion({ id: "box", x: 400, y: 400, width: 200, height: 200 });
     for (let t = 0; t <= 150; t += 10) e.feedRaw(raw(0.5, 0.5, t));
-    e.feedRaw(raw(0.05, 0.05, 160));
-    for (let t = 170; t <= 400; t += 10) e.feedRaw(raw(0.5, 0.5, t));
+    // A real look-away: longer than the 250 ms leave grace.
+    for (let t = 160; t <= 450; t += 10) e.feedRaw(raw(0.05, 0.05, t));
+    for (let t = 460; t <= 800; t += 10) e.feedRaw(raw(0.5, 0.5, t));
     expect(complete.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 

@@ -265,6 +265,29 @@ export function GazeTuningPanel({ defaultOpen = false, open: openProp, onOpenCha
             onPosition={(p) => update({ beta: betaFromCatchUp(p) })}
           />
         </Section>
+        <Section title="Locking on">
+          <ToggleRow
+            label="Hold the pointer still when I stare"
+            helperText="When you look at one thing, the pointer settles and stays put, even while your eyes make small movements. A quick look elsewhere frees it."
+            checked={settings.holdPointer}
+            onChange={(holdPointer) => update({ holdPointer })}
+          />
+          <SliderRow
+            label="Hold strength"
+            technicalText={`holdStrength ${settings.holdStrength.toFixed(2)}`}
+            helperText="How far your eyes can wander around an object before the pointer lets go. Stronger holds more firmly but needs a bigger look away to move on."
+            lowLabel="Light"
+            highLabel="Strong"
+            position={settings.holdStrength * GAZE_TUNING_SLIDER_MAX}
+            onPosition={(p) => update({ holdStrength: Math.round(p) / GAZE_TUNING_SLIDER_MAX })}
+          />
+          <ToggleRow
+            label="Snap to objects"
+            helperText="While the pointer is held near something you can select, it moves onto the middle of it."
+            checked={settings.snapToObjects}
+            onChange={(snapToObjects) => update({ snapToObjects })}
+          />
+        </Section>
         <Section title="Helpers">
           <ToggleRow
             label="Hold pointer when eyes close"

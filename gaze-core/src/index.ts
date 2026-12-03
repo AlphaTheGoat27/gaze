@@ -29,7 +29,14 @@ export {
   clearGazeTuning,
 } from "./tuning/tuning-settings";
 export type { GazeTuningSettings, GazeTuningStorage } from "./tuning/tuning-settings";
-export { sanitizeGazeConfig, GAZE_CONFIG_LIMITS, EYE_MODES, isEyeMode } from "./processor/sanitize-config";
+export { sanitizeGazeConfig, GAZE_CONFIG_LIMITS, EYE_MODES, isEyeMode, CAMERA_POSITIONS, isCameraPosition } from "./processor/sanitize-config";
+export { GazeLock, DEFAULT_GAZE_LOCK, HOLD_RADIUS_RANGE, SACCADE_RELEASE_FACTOR, holdRadiusFor, autoFixationRadius } from "./lock/gaze-lock";
+export type { GazeLockConfig, GazeLockInput, GazeLockOutput } from "./lock/gaze-lock";
+export { fitPolynomial, fitCalibration, leaveOneOutError, POLYNOMIAL_MIN_DOTS, POLYNOMIAL_MIN_GAIN } from "./calibration/calibration-fit";
+export type { CalibrationFit } from "./calibration/calibration-fit";
+export { applyMapping, fitAffine, defaultCalibrationGrid } from "./calibration/calibration-math";
+export type { AffineMapping, PolynomialMapping, CalibrationMapping, CalibrationPointData } from "./calibration/calibration-math";
+export { DEFAULT_HIT_PADDING, DEFAULT_LEAVE_GRACE_MS } from "./dwell/dwell-manager";
 export { EyeFusion, DEFAULT_EYE_FUSION } from "./fusion/eye-fusion";
 export type { EyeFusionConfig, EyeFusionResult } from "./fusion/eye-fusion";
 export { GazeDebugOverlay } from "./components/GazeDebugOverlay";
@@ -44,7 +51,7 @@ export type { Diagnostics } from "./hooks/useDiagnostics";
 export { formatDiagnosticEntry } from "./diagnostics/diagnostics-log";
 export type { DiagnosticEntry, DiagnosticSource } from "./diagnostics/diagnostics-log";
 export { DEFAULT_GAZE_CONFIG } from "./types";
-export { DEFAULT_BLINK_HOLD } from "./blink/blink-detector";
+export { DEFAULT_BLINK_HOLD, lookDownThresholdScale } from "./blink/blink-detector";
 export type { BlinkHoldConfig } from "./blink/blink-detector";
 export { DEFAULT_HEAD_COMPENSATION, DEFAULT_HEAD_GAINS } from "./head/head-compensator";
 export type { HeadCompensationConfig, HeadGains, HeadStatus } from "./head/head-compensator";
@@ -55,6 +62,7 @@ export type {
   CalibrationFailureCode,
   CameraError,
   CameraErrorCode,
+  CameraPosition,
   CalibrationQuality,
   CalibrationResult,
   CalibrationStatus,

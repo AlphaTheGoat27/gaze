@@ -16,6 +16,9 @@ export class FixationDetector {
   private anchor: GazePoint | null = null;
   private startedAt = 0;
   private fixating = false;
+  private sumX = 0;
+  private sumY = 0;
+  private count = 0;
 
   constructor(
     private radius: number,
@@ -25,6 +28,16 @@ export class FixationDetector {
 
   get isFixating(): boolean {
     return this.fixating;
+  }
+
+  /** Mean of every point since the current stable period began (the anchor included). null before the first point. */
+  get centroid(): GazePoint | null {
+    return this.count === 0 ? null : { x: this.sumX / this.count, y: this.sumY / this.count };
+  }
+
+  /** The start radius in use, pixels. */
+  get currentRadius(): number {
+    return this.radius;
   }
 
   configure(radius: number, duration: number, releaseRadius: number = radius): void {
@@ -40,8 +53,14 @@ export class FixationDetector {
       this.anchor = { ...point };
       this.startedAt = now;
       this.fixating = false;
+      this.sumX = point.x;
+      this.sumY = point.y;
+      this.count = 1;
       return null;
     }
+    this.sumX += point.x;
+    this.sumY += point.y;
+    this.count += 1;
     const elapsed = now - this.startedAt;
     if (!this.fixating && elapsed >= this.duration) {
       this.fixating = true;
@@ -51,6 +70,9 @@ export class FixationDetector {
   }
 
   reset(): void {
+    this.sumX = 0;
+    this.sumY = 0;
+    this.count = 0;
     this.anchor = null;
     this.fixating = false;
     this.startedAt = 0;

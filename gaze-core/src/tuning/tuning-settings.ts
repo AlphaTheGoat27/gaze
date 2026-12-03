@@ -15,6 +15,12 @@ export interface GazeTuningSettings {
   headCompensation: boolean;
   /** Which eye the pointer follows. "auto" uses the more reliable eye. */
   eyeMode: EyeMode;
+  /** "Hold the pointer still when I stare". */
+  holdPointer: boolean;
+  /** "Hold strength", 0 (light) to 1 (strong). */
+  holdStrength: number;
+  /** "Snap to objects". */
+  snapToObjects: boolean;
 }
 
 /** The values that work well in testing with a real webcam: the adaptive defaults. */
@@ -25,6 +31,9 @@ export const DEFAULT_GAZE_TUNING: Readonly<GazeTuningSettings> = {
   blinkHold: true,
   headCompensation: true,
   eyeMode: DEFAULT_GAZE_CONFIG.eyeMode,
+  holdPointer: DEFAULT_GAZE_CONFIG.holdPointer,
+  holdStrength: DEFAULT_GAZE_CONFIG.holdStrength,
+  snapToObjects: DEFAULT_GAZE_CONFIG.snapToObjects,
 };
 
 /** localStorage key. The stored value is a JSON object with exactly the fields of GazeTuningSettings. */
@@ -117,6 +126,9 @@ export function sanitizeGazeTuning(input: unknown): GazeTuningSettings {
     blinkHold: typeof o.blinkHold === "boolean" ? o.blinkHold : d.blinkHold,
     headCompensation: typeof o.headCompensation === "boolean" ? o.headCompensation : d.headCompensation,
     eyeMode: isEyeMode(o.eyeMode) ? o.eyeMode : d.eyeMode,
+    holdPointer: typeof o.holdPointer === "boolean" ? o.holdPointer : d.holdPointer,
+    holdStrength: numberOr(o.holdStrength, d.holdStrength, L.holdStrength),
+    snapToObjects: typeof o.snapToObjects === "boolean" ? o.snapToObjects : d.snapToObjects,
   };
 }
 
@@ -129,7 +141,10 @@ export function isDefaultGazeTuning(settings: GazeTuningSettings): boolean {
     settings.dCutoff === d.dCutoff &&
     settings.blinkHold === d.blinkHold &&
     settings.headCompensation === d.headCompensation &&
-    settings.eyeMode === d.eyeMode
+    settings.eyeMode === d.eyeMode &&
+    settings.holdPointer === d.holdPointer &&
+    settings.holdStrength === d.holdStrength &&
+    settings.snapToObjects === d.snapToObjects
   );
 }
 

@@ -214,3 +214,55 @@ describe("useGazeTuning", () => {
     await waitFor(() => expect(screen.getByTestId("default").textContent).toBe("yes"));
   });
 });
+
+/** Shows the pointer-hold settings the running engine uses. */
+function HoldProbe() {
+  const { config } = useGazeControls();
+  return (
+    <div>
+      <span data-testid="hold">{config.holdPointer ? "on" : "off"}</span>
+      <span data-testid="strength">{config.holdStrength}</span>
+      <span data-testid="snap">{config.snapToObjects ? "on" : "off"}</span>
+    </div>
+  );
+}
+
+function renderWithHold(storage: GazeTuningStorage | null) {
+  return render(
+    <MockGazeProvider script={[]}>
+      <GazeTuningPanel defaultOpen storage={storage} />
+      <HoldProbe />
+    </MockGazeProvider>,
+  );
+}
+
+describe("GazeTuningPanel locking on", () => {
+  it("shows the hold controls in plain language, on by default at medium strength", () => {
+    renderWithHold(memoryStorage());
+    expect((screen.getByRole("checkbox", { name: "Hold the pointer still when I stare" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "Snap to objects" }) as HTMLInputElement).checked).toBe(true);
+    const strength = screen.getByRole("slider", { name: "Hold strength" }) as HTMLInputElement;
+    expect(strength.value).toBe("50");
+    expect(strength.getAttribute("aria-valuetext")).toContain("Light to Strong");
+  });
+
+  it("applies the hold controls live and saves them under gaze:tuning", async () => {
+    const storage = memoryStorage();
+    renderWithHold(storage);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hold the pointer still when I stare" }));
+    await waitFor(() => expect(screen.getByTestId("hold").textContent).toBe("off"));
+    fireEvent.change(screen.getByRole("slider", { name: "Hold strength" }), { target: { value: "80" } });
+    await waitFor(() => expect(screen.getByTestId("strength").textContent).toBe("0.8"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Snap to objects" }));
+    await waitFor(() => expect(screen.getByTestId("snap").textContent).toBe("off"));
+    expect(JSON.parse(storage.data.get(GAZE_TUNING_STORAGE_KEY) ?? "{}")).toMatchObject({ holdPointer: false, holdStrength: 0.8, snapToObjects: false });
+  });
+
+  it("restores saved hold settings on load", async () => {
+    const storage = memoryStorage({ [GAZE_TUNING_STORAGE_KEY]: JSON.stringify({ holdPointer: false, holdStrength: 0.2 }) });
+    renderWithHold(storage);
+    await waitFor(() => expect(screen.getByTestId("hold").textContent).toBe("off"));
+    expect(screen.getByTestId("strength").textContent).toBe("0.2");
+    expect(screen.getByTestId("snap").textContent).toBe("on");
+  });
+});

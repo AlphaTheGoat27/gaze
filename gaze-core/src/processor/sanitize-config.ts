@@ -1,4 +1,4 @@
-import { DEFAULT_GAZE_CONFIG, type EyeMode, type GazeProcessorConfig } from "../types";
+import { DEFAULT_GAZE_CONFIG, type CameraPosition, type EyeMode, type GazeProcessorConfig } from "../types";
 
 /** Valid ranges of the smoothing values. `sanitizeGazeConfig` clamps into these. */
 export const GAZE_CONFIG_LIMITS = {
@@ -10,7 +10,23 @@ export const GAZE_CONFIG_LIMITS = {
   /** samples */
   medianWindow: { min: 1, max: 15 },
   holdConfidence: { min: 0, max: 1 },
+  /** 0 = light, 1 = strong */
+  holdStrength: { min: 0, max: 1 },
+  /** pixels, 0 = automatic */
+  fixationRadius: { min: 0, max: 400 },
+  /** pixels */
+  hitPadding: { min: 0, max: 200 },
+  /** ms */
+  leaveGraceMs: { min: 0, max: 2000 },
 } as const;
+
+/** The valid camera positions. */
+export const CAMERA_POSITIONS: readonly CameraPosition[] = ["top", "bottom", "unknown"];
+
+/** True when `value` is one of the camera positions. */
+export function isCameraPosition(value: unknown): value is CameraPosition {
+  return typeof value === "string" && (CAMERA_POSITIONS as readonly string[]).includes(value);
+}
 
 /** The valid eye modes, in the order a settings UI lists them. */
 export const EYE_MODES: readonly EyeMode[] = ["auto", "both", "left", "right"];
@@ -40,5 +56,12 @@ export function sanitizeGazeConfig(config: GazeProcessorConfig): GazeProcessorCo
     medianWindow: Math.round(clampNumber(config.medianWindow, d.medianWindow, L.medianWindow.min, L.medianWindow.max)),
     holdConfidence: clampNumber(config.holdConfidence, d.holdConfidence, L.holdConfidence.min, L.holdConfidence.max),
     eyeMode: isEyeMode(config.eyeMode) ? config.eyeMode : d.eyeMode,
+    holdStrength: clampNumber(config.holdStrength, d.holdStrength, L.holdStrength.min, L.holdStrength.max),
+    fixationRadius: clampNumber(config.fixationRadius, d.fixationRadius, L.fixationRadius.min, L.fixationRadius.max),
+    hitPadding: clampNumber(config.hitPadding, d.hitPadding, L.hitPadding.min, L.hitPadding.max),
+    leaveGraceMs: clampNumber(config.leaveGraceMs, d.leaveGraceMs, L.leaveGraceMs.min, L.leaveGraceMs.max),
+    holdPointer: typeof config.holdPointer === "boolean" ? config.holdPointer : d.holdPointer,
+    snapToObjects: typeof config.snapToObjects === "boolean" ? config.snapToObjects : d.snapToObjects,
+    cameraPosition: isCameraPosition(config.cameraPosition) ? config.cameraPosition : d.cameraPosition,
   };
 }

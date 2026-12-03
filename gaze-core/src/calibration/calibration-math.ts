@@ -10,6 +10,21 @@ export interface AffineMapping {
   cy: number;
 }
 
+/**
+ * Second-order fit: out = w0 + w1*x + w2*y + w3*x*y + w4*y*y, one weight vector per output axis.
+ * Bends the correction along y, which an affine map cannot do (camera above the screen).
+ */
+export interface PolynomialMapping {
+  kind: "poly2";
+  /** weights for the x output: [1, x, y, x*y, y*y] */
+  wx: number[];
+  /** weights for the y output */
+  wy: number[];
+}
+
+/** Any correction the calibration can produce. */
+export type CalibrationMapping = AffineMapping | PolynomialMapping;
+
 export interface CalibrationPointData {
   target: GazePoint;
   samples: GazePoint[];
@@ -32,7 +47,26 @@ export const IDENTITY_MAPPING: AffineMapping = { ax: 1, bx: 0, cx: 0, ay: 0, by:
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
-export function applyMapping(m: AffineMapping, p: GazePoint): GazePoint {
+function isPolynomial(m: CalibrationMapping): m is PolynomialMapping {
+  return "kind" in m && m.kind === "poly2";
+}
+
+/** The terms of the second-order fit for one point: 1, x, y, x*y, y*y. */
+export function polyTerms(p: GazePoint): number[] {
+  return [1, p.x, p.y, p.x * p.y, p.y * p.y];
+}
+
+function dot(w: number[], t: number[]): number {
+  let s = 0;
+  for (let i = 0; i < t.length; i++) s += (w[i] ?? 0) * (t[i] ?? 0);
+  return s;
+}
+
+export function applyMapping(m: CalibrationMapping, p: GazePoint): GazePoint {
+  if (isPolynomial(m)) {
+    const t = polyTerms(p);
+    return { x: clamp01(dot(m.wx, t)), y: clamp01(dot(m.wy, t)) };
+  }
   return {
     x: clamp01(m.ax * p.x + m.bx * p.y + m.cx),
     y: clamp01(m.ay * p.x + m.by * p.y + m.cy),
@@ -120,7 +154,7 @@ export function qualityFromScore(score: number): CalibrationQuality {
 }
 
 /** Quality from per-point sample variance and the distance between the (mapped) sample mean and the target. */
-export function scoreCalibration(points: CalibrationPointData[], mapping: AffineMapping = IDENTITY_MAPPING): CalibrationScore {
+export function scoreCalibration(points: CalibrationPointData[], mapping: CalibrationMapping = IDENTITY_MAPPING): CalibrationScore {
   const usable = points.filter((p) => p.samples.length > 0);
   if (usable.length === 0) return { score: Infinity, quality: "poor", meanError: Infinity, meanSpread: Infinity };
   let errorSum = 0;
@@ -137,9 +171,9 @@ export function scoreCalibration(points: CalibrationPointData[], mapping: Affine
   return { score, quality: qualityFromScore(score), meanError, meanSpread };
 }
 
-/** 3x3 grid, inset from the edges where webcam gaze accuracy is worst. */
+/** 3x3 grid, inset from the edges where webcam gaze accuracy is worst (8% and 92%, so the top and bottom rows, where a camera above the screen is least accurate, are less extrapolated). */
 export function defaultCalibrationGrid(): GazePoint[] {
-  const coords = [0.1, 0.5, 0.9];
+  const coords = [0.08, 0.5, 0.92];
   const points: GazePoint[] = [];
   for (const y of coords) for (const x of coords) points.push({ x, y });
   return points;
