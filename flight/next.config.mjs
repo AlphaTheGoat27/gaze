@@ -9,6 +9,10 @@ const webgazerBundle = path.join(repoRoot, "gaze-core", "node_modules", "webgaze
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // SWC's minifier turns an inlined WebAssembly string in the globe chunk into a template
+  // literal with octal escapes, which browsers refuse to parse ("Loading chunk 836 failed").
+  // Terser keeps the string valid.
+  swcMinify: false,
   transpilePackages: ["@gaze/core"],
   experimental: { externalDir: true, outputFileTracingRoot: repoRoot },
   eslint: { ignoreDuringBuilds: true },

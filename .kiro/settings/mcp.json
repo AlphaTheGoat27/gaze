@@ -1,5 +1,10 @@
 {
-  "mcpServers": {},
+  "mcpServers": {
+    "netlify": {
+      "url": "https://mcp.netlify.com/mcp",
+      "disabledTools": []
+    }
+  },
   "powers": {
     "mcpServers": {
       "power-context7-context7": {
