@@ -13,7 +13,7 @@
 
 GAZE is one shared eye-tracking engine (`@gaze/core`) and three small browser games built on top of it: **FLIGHT**, **FIND** and **JUDGE**. Everything runs in your browser. Webcam frames never leave your machine.
 
-There is no hosted demo linked from this repo yet. The `scripts/deploy-netlify.ps1` script can deploy your own copy (see [Deploying](#deploying)).
+**Live demo:** https://gaze-landing.netlify.app/ (the landing page, with links to the three games). You can also deploy your own copy with `scripts/deploy-netlify.ps1` (see [Deploying](#deploying)).
 
 ---
 
